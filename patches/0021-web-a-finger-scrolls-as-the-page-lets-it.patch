@@ -341,6 +341,24 @@ index f7bb532db3..a87051b144 100644
              return {
                  .has_blocking_wheel_event_listeners = true,
                  .has_blocking_wheel_event_region_covering_viewport = true,
+diff --git a/Libraries/LibWeb/Rust/src/dom/event_listeners.rs b/Libraries/LibWeb/Rust/src/dom/event_listeners.rs
+index 4e120892f5..acf4360718 100644
+--- a/Libraries/LibWeb/Rust/src/dom/event_listeners.rs
++++ b/Libraries/LibWeb/Rust/src/dom/event_listeners.rs
+@@ -486,9 +486,11 @@ fn event_listener_list_change_has_steps(target: EventTargetRef, listener: EventL
+     }
+     let fields = listener.fields();
+     let event_type = &listener_type(fields);
+-    // NB: The compositor watches keyboard listeners, and wheel listeners that are not passive.
++    // NB: The compositor watches keyboard listeners, and wheel listeners that are not passive. So do touch listeners
++    //     that are not passive, which can stop the scroll of a finger (Iroise, patches/0021).
+     if is_one_of(event_type, &["keydown", "keypress"])
+-        || (fields.passive() != Some(true) && is_one_of(event_type, &["wheel", "mousewheel"]))
++        || (fields.passive() != Some(true)
++            && is_one_of(event_type, &["wheel", "mousewheel", "touchstart", "touchmove"]))
+     {
+         return true;
+     }
 diff --git a/Libraries/LibWebCommon/Page/InputEvent.cpp b/Libraries/LibWebCommon/Page/InputEvent.cpp
 index 9435a9459e..a5d0e0d69b 100644
 --- a/Libraries/LibWebCommon/Page/InputEvent.cpp
