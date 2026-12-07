@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibJS/JIT/Rust/src/scratch.rs b/Libraries/LibJS/JIT/Rust/src/scratch.rs
-index 75828993d..51b29fab8 100644
+index 75828993da..51b29fab86 100644
 --- a/Libraries/LibJS/JIT/Rust/src/scratch.rs
 +++ b/Libraries/LibJS/JIT/Rust/src/scratch.rs
 @@ -38,6 +38,12 @@ impl Default for Scratch {
@@ -16,7 +16,7 @@ index 75828993d..51b29fab8 100644
  
  impl Scratch {
 diff --git a/Libraries/LibJS/Rust/src/work_zone.rs b/Libraries/LibJS/Rust/src/work_zone.rs
-index cbcab1ea1..e9950db3f 100644
+index a2669c36b2..ab96ce06ce 100644
 --- a/Libraries/LibJS/Rust/src/work_zone.rs
 +++ b/Libraries/LibJS/Rust/src/work_zone.rs
 @@ -18,6 +18,12 @@ use ak::Zone;

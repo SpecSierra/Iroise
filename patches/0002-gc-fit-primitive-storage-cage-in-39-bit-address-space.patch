@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibGC/PrimitiveStorage.h b/Libraries/LibGC/PrimitiveStorage.h
-index c14d6cfc8..e1f6066be 100644
+index c14d6cfc8d..e1f6066be1 100644
 --- a/Libraries/LibGC/PrimitiveStorage.h
 +++ b/Libraries/LibGC/PrimitiveStorage.h
 @@ -31,7 +31,13 @@ public:
@@ -17,7 +17,7 @@ index c14d6cfc8..e1f6066be 100644
      static constexpr size_t cage_offset_mask = default_cage_size - 1;
      // NB: JIT code accesses typed array elements at a masked offset plus a
 diff --git a/Libraries/LibJS/Rust/build.rs b/Libraries/LibJS/Rust/build.rs
-index e9cd2b73f..b52b42d0e 100644
+index e9cd2b73fa..b52b42d0e0 100644
 --- a/Libraries/LibJS/Rust/build.rs
 +++ b/Libraries/LibJS/Rust/build.rs
 @@ -101,6 +101,16 @@ fn target() -> Target {

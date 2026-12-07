@@ -1,10 +1,10 @@
 diff --git a/Services/AudioServer/PlaybackStreamPulseAudio.cpp b/Services/AudioServer/PlaybackStreamPulseAudio.cpp
-index c985e53c4..02dabf6fe 100644
+index 10b141536c..09e4e3f974 100644
 --- a/Services/AudioServer/PlaybackStreamPulseAudio.cpp
 +++ b/Services/AudioServer/PlaybackStreamPulseAudio.cpp
-@@ -50,9 +50,9 @@ NonnullRefPtr<PlaybackStream::CreatePromise> PlaybackStreamPulseAudio::create(Ou
-             return data_request_callback(buffer, buffer_starts_playing_at);
-         })));
+@@ -57,9 +57,9 @@ NonnullRefPtr<PlaybackStream::CreatePromise> PlaybackStreamPulseAudio::create(Ou
+         };
+         internal_state->set_stream(TRY_OR_REJECT_AND_EXIT(context->create_stream(initial_state, target_latency_ms, move(write_callback), move(on_connection_lost))));
  
 -        // PulseAudio retains the last volume it sets for an application. We want to consistently
 -        // start at 100% volume instead.
@@ -14,4 +14,4 @@ index c985e53c4..02dabf6fe 100644
 +        //     page's own volume is applied in the mixer.
  
          {
-             main_thread_event_loop.deferred_invoke([promise = move(promise), playback_stream = move(playback_stream)] mutable {
+             // With the main loop locked, a loss of the stream can only be reported after the stream is handed over.

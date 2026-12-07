@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibWeb/HTML/Navigator.cpp b/Libraries/LibWeb/HTML/Navigator.cpp
-index 9b6845594..e37eca5cb 100644
+index 9b6845594c..e37eca5cbf 100644
 --- a/Libraries/LibWeb/HTML/Navigator.cpp
 +++ b/Libraries/LibWeb/HTML/Navigator.cpp
 @@ -135,8 +135,8 @@ GC::Ref<CredentialManagement::CredentialsContainer> Navigator::credentials()
@@ -14,10 +14,10 @@ index 9b6845594..e37eca5cb 100644
  
  GC::Ref<ServiceWorker::ServiceWorkerContainer> Navigator::service_worker()
 diff --git a/Libraries/LibWeb/HTML/Window.cpp b/Libraries/LibWeb/HTML/Window.cpp
-index 8e1d3e208..0168cd18e 100644
+index d4aa37583e..b7316568f4 100644
 --- a/Libraries/LibWeb/HTML/Window.cpp
 +++ b/Libraries/LibWeb/HTML/Window.cpp
-@@ -613,10 +613,11 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
+@@ -615,10 +615,11 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
  
      // https://www.w3.org/TR/mediaqueries-5/#media-descriptor-table
      switch (media_feature) {
@@ -31,7 +31,7 @@ index 8e1d3e208..0168cd18e 100644
      case CSS::MediaFeatureID::AspectRatio:
          return ratio_media_feature_value(inner_width(), inner_height());
      case CSS::MediaFeatureID::Color:
-@@ -649,7 +650,7 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
+@@ -651,7 +652,7 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
      case CSS::MediaFeatureID::HorizontalViewportSegments:
          return integer_media_feature_value(1);
      case CSS::MediaFeatureID::Hover:
@@ -40,7 +40,7 @@ index 8e1d3e208..0168cd18e 100644
      case CSS::MediaFeatureID::InvertedColors:
          return ident_media_feature_value(CSS::Keyword::None);
      case CSS::MediaFeatureID::Monochrome:
-@@ -663,7 +664,7 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
+@@ -665,7 +666,7 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
      case CSS::MediaFeatureID::OverflowInline:
          return ident_media_feature_value(CSS::Keyword::Scroll);
      case CSS::MediaFeatureID::Pointer:
@@ -50,7 +50,7 @@ index 8e1d3e208..0168cd18e 100644
          // https://github.com/w3c/csswg-drafts/issues/7213
          // An SVG used as an image answers with the used `color-scheme` of the element referencing
 diff --git a/Libraries/LibWebCommon/Loader/UserAgent.h b/Libraries/LibWebCommon/Loader/UserAgent.h
-index fc2dc719b..ad398703e 100644
+index fc2dc719b2..ad398703e2 100644
 --- a/Libraries/LibWebCommon/Loader/UserAgent.h
 +++ b/Libraries/LibWebCommon/Loader/UserAgent.h
 @@ -85,7 +85,6 @@ namespace Web {

@@ -1,8 +1,8 @@
 diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
-index db142b9b5..d59304dd7 100644
+index 964acfa417..d835c6b3c6 100644
 --- a/Meta/CMake/check_for_dependencies.cmake
 +++ b/Meta/CMake/check_for_dependencies.cmake
-@@ -145,7 +145,7 @@ else()
+@@ -196,7 +196,7 @@ else()
      set(HAS_DIRECTX OFF CACHE BOOL "" FORCE)
  endif()
  
@@ -12,10 +12,10 @@ index db142b9b5..d59304dd7 100644
      if (NOT APPLE)
          list(APPEND LADYBIRD_QT_COMPONENTS Positioning)
 diff --git a/UI/CMakeLists.txt b/UI/CMakeLists.txt
-index 7ef5450a1..cead5b733 100644
+index 524499cab6..8d052242a2 100644
 --- a/UI/CMakeLists.txt
 +++ b/UI/CMakeLists.txt
-@@ -151,7 +151,11 @@ function(create_ladybird_bundle target_name)
+@@ -161,7 +161,11 @@ function(create_ladybird_bundle target_name)
      copy_resources_to_build(${resource_base_dir} ${target_name})
  endfunction()
  

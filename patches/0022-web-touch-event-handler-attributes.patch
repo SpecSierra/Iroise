@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibWeb/HTML/AttributeNames.h b/Libraries/LibWeb/HTML/AttributeNames.h
-index f5adfcae9..23a9416cf 100644
+index f5adfcae9d..23a9416cf0 100644
 --- a/Libraries/LibWeb/HTML/AttributeNames.h
 +++ b/Libraries/LibWeb/HTML/AttributeNames.h
 @@ -254,6 +254,10 @@ namespace AttributeNames {
@@ -14,7 +14,7 @@ index f5adfcae9..23a9416cf 100644
      __ENUMERATE_HTML_ATTRIBUTE(ontransitionend, "ontransitionend")                                 \
      __ENUMERATE_HTML_ATTRIBUTE(ontransitionrun, "ontransitionrun")                                 \
 diff --git a/Libraries/LibWeb/HTML/GlobalEventHandlers.h b/Libraries/LibWeb/HTML/GlobalEventHandlers.h
-index 57a511afa..02ad7c27e 100644
+index 57a511afa2..02ad7c27eb 100644
 --- a/Libraries/LibWeb/HTML/GlobalEventHandlers.h
 +++ b/Libraries/LibWeb/HTML/GlobalEventHandlers.h
 @@ -100,6 +100,10 @@
@@ -30,7 +30,7 @@ index 57a511afa..02ad7c27e 100644
      E(ontransitionrun, HTML::EventNames::transitionrun)                       \
 diff --git a/Libraries/LibWeb/UIEvents/TouchEventHandlers.idl b/Libraries/LibWeb/UIEvents/TouchEventHandlers.idl
 new file mode 100644
-index 000000000..e53eaadda
+index 0000000000..e53eaaddaa
 --- /dev/null
 +++ b/Libraries/LibWeb/UIEvents/TouchEventHandlers.idl
 @@ -0,0 +1,8 @@
@@ -43,10 +43,10 @@ index 000000000..e53eaadda
 +    attribute EventHandler ontouchcancel;
 +};
 diff --git a/Libraries/LibWeb/idl_files.cmake b/Libraries/LibWeb/idl_files.cmake
-index 04fe87a55..3e6a78a6e 100644
+index a63b08c87b..ce0b8f8f9a 100644
 --- a/Libraries/LibWeb/idl_files.cmake
 +++ b/Libraries/LibWeb/idl_files.cmake
-@@ -613,6 +613,7 @@ libweb_js_bindings(UIEvents/KeyboardEvent)
+@@ -619,6 +619,7 @@ libweb_js_bindings(UIEvents/KeyboardEvent)
  libweb_js_bindings(UIEvents/MouseEvent)
  libweb_js_bindings(UIEvents/PointerEvent)
  libweb_js_bindings(UIEvents/PointerEventHandlers)
@@ -55,7 +55,7 @@ index 04fe87a55..3e6a78a6e 100644
  libweb_js_bindings(UIEvents/Touch)
  libweb_js_bindings(UIEvents/TouchEvent)
 diff --git a/Tests/LibWeb/Text/expected/UIEvents/touch-event-delivery.txt b/Tests/LibWeb/Text/expected/UIEvents/touch-event-delivery.txt
-index 26785d1ed..e0de3ee35 100644
+index 26785d1ed2..e0de3ee351 100644
 --- a/Tests/LibWeb/Text/expected/UIEvents/touch-event-delivery.txt
 +++ b/Tests/LibWeb/Text/expected/UIEvents/touch-event-delivery.txt
 @@ -1,6 +1,6 @@

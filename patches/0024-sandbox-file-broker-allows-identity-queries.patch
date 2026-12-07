@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibSandbox/FileBroker.cpp b/Libraries/LibSandbox/FileBroker.cpp
-index f7a5f2a47..73fbe3bac 100644
+index 528b204c8b..143205eeb7 100644
 --- a/Libraries/LibSandbox/FileBroker.cpp
 +++ b/Libraries/LibSandbox/FileBroker.cpp
-@@ -770,6 +770,9 @@ static ErrorOr<void> confine_broker()
+@@ -761,6 +761,9 @@ static ErrorOr<void> confine_broker()
      policy.allow_signals();
      policy.allow_clocks();
      policy.allow_exit();

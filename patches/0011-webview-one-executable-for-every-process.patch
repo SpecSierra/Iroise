@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibWebCommon/WebView/Utilities.cpp b/Libraries/LibWebCommon/WebView/Utilities.cpp
-index e5df9789a..0ecfcbdf4 100644
+index bd87a7810f..4e4e392827 100644
 --- a/Libraries/LibWebCommon/WebView/Utilities.cpp
 +++ b/Libraries/LibWebCommon/WebView/Utilities.cpp
 @@ -7,6 +7,7 @@
@@ -10,7 +10,7 @@ index e5df9789a..0ecfcbdf4 100644
  #include <LibCore/Process.h>
  #include <LibCore/Resource.h>
  #include <LibCore/ResourceImplementationFile.h>
-@@ -52,6 +53,10 @@ static ErrorOr<ByteString> application_directory()
+@@ -53,6 +54,10 @@ static ErrorOr<ByteString> application_directory()
  {
      if (s_ladybird_binary_path.has_value())
          return *s_ladybird_binary_path;
@@ -22,10 +22,10 @@ index e5df9789a..0ecfcbdf4 100644
      auto current_executable_path = TRY(Core::System::current_executable_path());
      return LexicalPath::dirname(current_executable_path);
 diff --git a/Libraries/LibWebView/HelperProcess.cpp b/Libraries/LibWebView/HelperProcess.cpp
-index 4939b0532..85c5463d7 100644
+index 8ddaab5e1a..f04a9aaeab 100644
 --- a/Libraries/LibWebView/HelperProcess.cpp
 +++ b/Libraries/LibWebView/HelperProcess.cpp
-@@ -9,6 +9,7 @@
+@@ -10,6 +10,7 @@
  #include <AK/ScopeGuard.h>
  #include <AK/StringBuilder.h>
  #include <LibCore/ElapsedTimer.h>
@@ -33,7 +33,7 @@ index 4939b0532..85c5463d7 100644
  #include <LibCore/File.h>
  #include <LibCore/Process.h>
  #include <LibCore/System.h>
-@@ -192,6 +193,11 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
+@@ -197,6 +198,11 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
      auto const& browser_options = WebView::Application::browser_options();
  
      auto candidate_server_paths = TRY(get_paths_for_helper_process(server_name));

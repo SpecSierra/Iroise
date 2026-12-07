@@ -1,8 +1,8 @@
-diff --git a/Libraries/LibWeb/Fetch/Fetching/Fetching.cpp b/Libraries/LibWeb/Fetch/Fetching/Fetching.cpp
-index 33b0872c5..451bd42a8 100644
---- a/Libraries/LibWeb/Fetch/Fetching/Fetching.cpp
-+++ b/Libraries/LibWeb/Fetch/Fetching/Fetching.cpp
-@@ -2620,6 +2620,15 @@ GC::Ref<PendingResponse> http_network_or_cache_fetch(JS::Realm& realm, Infrastru
+diff --git a/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp b/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
+index 6a616ae4e9..a335c9dd98 100644
+--- a/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
++++ b/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
+@@ -1941,6 +1941,15 @@ NonnullRefPtr<PendingResponse> http_network_or_cache_fetch(Infrastructure::Fetch
  
          append_user_agent_client_hints_for_request(*http_request);
  

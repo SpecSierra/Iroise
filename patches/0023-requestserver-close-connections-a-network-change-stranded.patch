@@ -1,18 +1,18 @@
 diff --git a/Services/RequestServer/CMakeLists.txt b/Services/RequestServer/CMakeLists.txt
-index 4b772bb4f..d83116584 100644
+index 14b64b2600..0582596a0d 100644
 --- a/Services/RequestServer/CMakeLists.txt
 +++ b/Services/RequestServer/CMakeLists.txt
-@@ -4,6 +4,7 @@ set(SOURCES
-     ConnectionFromClient.cpp
+@@ -6,6 +6,7 @@ set(SOURCES
      ControlConnectionFromClient.cpp
      CURL.cpp
+     DNSStreamCurl.cpp
 +    NetworkChange.cpp
      Request.cpp
      RequestPipe.cpp
      Resolver.cpp
 diff --git a/Services/RequestServer/NetworkChange.cpp b/Services/RequestServer/NetworkChange.cpp
 new file mode 100644
-index 000000000..df3785dfd
+index 0000000000..df3785dfdf
 --- /dev/null
 +++ b/Services/RequestServer/NetworkChange.cpp
 @@ -0,0 +1,174 @@
@@ -192,7 +192,7 @@ index 000000000..df3785dfd
 +}
 diff --git a/Services/RequestServer/NetworkChange.h b/Services/RequestServer/NetworkChange.h
 new file mode 100644
-index 000000000..acada4dce
+index 0000000000..acada4dce3
 --- /dev/null
 +++ b/Services/RequestServer/NetworkChange.h
 @@ -0,0 +1,23 @@
@@ -220,10 +220,10 @@ index 000000000..acada4dce
 +
 +}
 diff --git a/Services/RequestServer/Request.cpp b/Services/RequestServer/Request.cpp
-index d64a44c7f..8b98a46a9 100644
+index f892034d24..e572fc1faa 100644
 --- a/Services/RequestServer/Request.cpp
 +++ b/Services/RequestServer/Request.cpp
-@@ -26,6 +26,7 @@
+@@ -27,6 +27,7 @@
  #include <RequestServer/Request.h>
  #include <RequestServer/Resolver.h>
  #include <RequestServer/ResourceSubstitutionMap.h>
@@ -231,7 +231,7 @@ index d64a44c7f..8b98a46a9 100644
  #include <string.h>
  
  namespace RequestServer {
-@@ -1466,6 +1467,8 @@ void Request::handle_connect_state()
+@@ -1504,6 +1505,8 @@ void Request::handle_connect_state()
      set_option(CURLOPT_PROTOCOLS_STR, "http,https");
      set_option(CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
      set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
@@ -240,7 +240,7 @@ index d64a44c7f..8b98a46a9 100644
      set_option(CURLOPT_CONNECT_ONLY, 1L);
      set_option(CURLOPT_PROXY, m_proxy.has_value() ? m_proxy->to_curl_url().characters() : "");
  
-@@ -1537,6 +1540,8 @@ void Request::handle_fetch_state()
+@@ -1570,6 +1573,8 @@ void Request::handle_fetch_state()
      set_option(CURLOPT_PROTOCOLS_STR, "http,https");
      set_option(CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
      set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
@@ -250,18 +250,18 @@ index d64a44c7f..8b98a46a9 100644
  #ifdef LIBCURL_WAKES_ALL_PENDING_TRANSFERS
      // A burst of requests to a new origin would otherwise each open a connection, even if they could all multiplex over
 diff --git a/Services/RequestServer/WebSocketImplCurl.cpp b/Services/RequestServer/WebSocketImplCurl.cpp
-index 5fddc6e41..b8c522aae 100644
+index 310f00cd57..54319fe99c 100644
 --- a/Services/RequestServer/WebSocketImplCurl.cpp
 +++ b/Services/RequestServer/WebSocketImplCurl.cpp
-@@ -8,6 +8,7 @@
- #include <LibCore/Notifier.h>
+@@ -9,6 +9,7 @@
+ #include <RequestServer/AIA.h>
  #include <RequestServer/CURL.h>
  #include <RequestServer/ConnectionFromClient.h>
 +#include <RequestServer/NetworkChange.h>
  #include <RequestServer/Request.h>
  #include <RequestServer/Resolver.h>
  #include <RequestServer/WebSocketImplCurl.h>
-@@ -80,6 +81,9 @@ void WebSocketImplCurl::connect(WebSocket::ConnectionInfo const& info)
+@@ -82,6 +83,9 @@ void WebSocketImplCurl::connect(WebSocket::ConnectionInfo const& info)
      set_option(CURLOPT_PORT, url.port_or_default());
      set_option(CURLOPT_PROTOCOLS_STR, "ws,wss");
      set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
@@ -272,7 +272,7 @@ index 5fddc6e41..b8c522aae 100644
  
      if (auto root_certs = info.root_certificates_path(); root_certs.has_value())
 diff --git a/Services/RequestServer/main.cpp b/Services/RequestServer/main.cpp
-index 5402ba094..48427a1ff 100644
+index 1b5cab4058..b0dedbcbe1 100644
 --- a/Services/RequestServer/main.cpp
 +++ b/Services/RequestServer/main.cpp
 @@ -26,6 +26,7 @@
@@ -283,8 +283,8 @@ index 5402ba094..48427a1ff 100644
  #include <RequestServer/Sandbox.h>
  
  namespace RequestServer {
-@@ -138,6 +139,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
-         RequestServer::set_process_top_level_site(Utf16String::from_utf8(top_level_site));
+@@ -133,6 +134,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
+         (void)FileSystem::remove(LexicalPath::join(cache_path, "alt-svc-cache.txt"sv).string(), FileSystem::RecursionMode::Disallowed);
  
      TRY(RequestServer::initialize_libcurl());
 +    RequestServer::watch_for_network_changes();

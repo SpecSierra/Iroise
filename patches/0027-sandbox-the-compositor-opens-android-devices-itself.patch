@@ -1,5 +1,5 @@
 diff --git a/Services/Compositor/SandboxLinux.cpp b/Services/Compositor/SandboxLinux.cpp
-index 725b5fd0f..c1d709fda 100644
+index 725b5fd0f0..c1d709fda1 100644
 --- a/Services/Compositor/SandboxLinux.cpp
 +++ b/Services/Compositor/SandboxLinux.cpp
 @@ -26,12 +26,21 @@ ErrorOr<void> restrict_filesystem(StringView resource_root)

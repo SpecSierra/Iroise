@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VERSION="${1:-0.2.0}"
+VERSION="${1:-2026.49.2}"
 RELEASE="${2:-1}"
 APP="$ROOT/dist/harbour-iroise"
 S="$ROOT/build/rpm-stage"

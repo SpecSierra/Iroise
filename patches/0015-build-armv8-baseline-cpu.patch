@@ -1,8 +1,8 @@
 diff --git a/Meta/CMake/cmake_options.cmake b/Meta/CMake/cmake_options.cmake
-index 7032bfc76..d90f6a6cd 100644
+index 95474f09f0..b36599fa7f 100644
 --- a/Meta/CMake/cmake_options.cmake
 +++ b/Meta/CMake/cmake_options.cmake
-@@ -49,6 +49,7 @@ if (LADYBIRD_GENERATE_SYMBOL_FILES AND MSVC)
+@@ -50,6 +50,7 @@ if (LADYBIRD_GENERATE_SYMBOL_FILES AND MSVC)
      message(FATAL_ERROR "LADYBIRD_GENERATE_SYMBOL_FILES is not supported with MSVC-style toolchains")
  endif()
  option(LADYBIRD_BASELINE_CPU_TARGET "Use a common CPU baseline for portable binaries and ccache sharing" OFF)
@@ -11,7 +11,7 @@ index 7032bfc76..d90f6a6cd 100644
  set(LADYBIRD_VERSION "" CACHE STRING "Version of a release, such as 2026.46.0")
  set(LADYBIRD_BROWSER_VERSION "${PROJECT_VERSION}")
 diff --git a/Meta/CMake/compile_options.cmake b/Meta/CMake/compile_options.cmake
-index 6f7e1549c..778c6dd87 100644
+index d406249e5e..43d4cf0a3c 100644
 --- a/Meta/CMake/compile_options.cmake
 +++ b/Meta/CMake/compile_options.cmake
 @@ -70,6 +70,11 @@ if (LADYBIRD_BASELINE_CPU_TARGET)
