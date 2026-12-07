@@ -1400,7 +1400,7 @@ private:
         case LB_EMBED_FIND:
             switch (header.a) {
             case LB_EMBED_FIND_START:
-                view.find_in_page(Utf16String::from_utf8(text), CaseSensitivity::CaseInsensitive, true);
+                view.find_in_page(Utf16String::from_utf8(text), CaseSensitivity::CaseInsensitive);
                 break;
             case LB_EMBED_FIND_NEXT:
                 view.find_in_page_next_match();
