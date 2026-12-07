@@ -1,0 +1,15 @@
+diff --git a/Meta/CMake/compile_options.cmake b/Meta/CMake/compile_options.cmake
+index 43d4cf0a3c..efd1ec6e56 100644
+--- a/Meta/CMake/compile_options.cmake
++++ b/Meta/CMake/compile_options.cmake
+@@ -159,6 +159,10 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+ 
+     # FIXME: This warning seems useful but has too many false positives with GCC 13.
+     add_cxx_only_compile_options(-Wno-dangling-reference)
++
++    # NB: GCC 14 reports a temporary in AuthenticatorManager's Vector as dangling; Clang, which upstream builds with,
++    #     does not (Iroise, patches/0030).
++    add_cxx_only_compile_options(-Wno-dangling-pointer)
+ elseif (MSVC)
+     # Warning options and defines
+     add_cxx_compile_options(/W4)
