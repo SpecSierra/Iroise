@@ -129,7 +129,7 @@ index d242b5205b..9f38202366 100644
      ByteString m_instance_data_directory;
  #if defined(LADYBIRD_HAS_UPDATE_CHECK)
 diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
-index abf96a8f0b..e9210c01bd 100644
+index dfff05551c..6ed62664dc 100644
 --- a/Services/WebContent/ConnectionFromClient.cpp
 +++ b/Services/WebContent/ConnectionFromClient.cpp
 @@ -1464,6 +1464,16 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request

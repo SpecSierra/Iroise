@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp b/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
-index 6a616ae4e9..a335c9dd98 100644
+index 6a616ae4e9..8088128749 100644
 --- a/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
 +++ b/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
 @@ -1941,6 +1941,15 @@ NonnullRefPtr<PendingResponse> http_network_or_cache_fetch(Infrastructure::Fetch
@@ -11,10 +11,41 @@ index 6a616ae4e9..a335c9dd98 100644
 +        //     sites that asked for it with Accept-CH; we always send it, which spares the retry they would need.
 +        if (SecureContexts::is_url_potentially_trustworthy(http_request->current_url()) == SecureContexts::Trustworthiness::PotentiallyTrustworthy
 +            && !http_request->header_list()->contains("Sec-CH-Prefers-Color-Scheme"sv)) {
-+            auto dark = Bindings::principal_host_defined_page(realm).preferred_color_scheme() == CSS::PreferredColorScheme::Dark;
++            auto dark = fetch_params.loader_config().prefers_dark_color_scheme;
 +            http_request->header_list()->append({ "Sec-CH-Prefers-Color-Scheme"sv, dark ? "dark"sv : "light"sv });
 +        }
 +
          // 21. If includeCredentials is true, then:
          if (include_credentials == HTTP::Cookie::IncludeCredentials::Yes) {
              // 1. If the user agent is not configured to block cookies for httpRequest (see section 7 of [COOKIES]),
+diff --git a/Libraries/LibWebCommon/Loader/LoaderConfigSnapshot.h b/Libraries/LibWebCommon/Loader/LoaderConfigSnapshot.h
+index 6b092e5615..c715ddf983 100644
+--- a/Libraries/LibWebCommon/Loader/LoaderConfigSnapshot.h
++++ b/Libraries/LibWebCommon/Loader/LoaderConfigSnapshot.h
+@@ -33,6 +33,8 @@ struct LoaderConfig {
+     NonnullRefPtr<SharedSiteCompatibilityData const> site_compatibility;
+     Vector<String> preferred_languages;
+     bool enable_global_privacy_control { false };
++    // Whether pages are shown dark, for the Sec-CH-Prefers-Color-Scheme hint (Iroise, patches/0013).
++    bool prefers_dark_color_scheme { false };
+ 
+     String user_agent_for(URL::Origin const& top_level_origin, URL::Origin const& origin) const { return site_compatibility->data.user_agent_for(top_level_origin, origin, user_agent); }
+     bool exposes_experimental_interface(URL::Origin const& top_level_origin, URL::Origin const& origin, StringView name) const { return site_compatibility->data.exposes_experimental_interface(top_level_origin, origin, name); }
+diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
+index abf96a8f0b..dfff05551c 100644
+--- a/Services/WebContent/ConnectionFromClient.cpp
++++ b/Services/WebContent/ConnectionFromClient.cpp
+@@ -3504,8 +3504,12 @@ void ConnectionFromClient::set_autoplay_settings(Web::PageId, Web::HTML::Autopla
+ 
+ void ConnectionFromClient::set_preferred_color_scheme(Web::PageId page_id, Web::CSS::PreferredColorScheme color_scheme)
+ {
+-    if (auto page = this->page(page_id); page.has_value())
++    if (auto page = this->page(page_id); page.has_value()) {
+         page->set_preferred_color_scheme(color_scheme);
++        // NB: The fetch layer has no page to ask, so it is told here (Iroise, patches/0013).
++        auto dark = page->page().preferred_color_scheme() == Web::CSS::PreferredColorScheme::Dark;
++        Web::update_loader_config([&](auto& config) { config.prefers_dark_color_scheme = dark; });
++    }
+ }
+ 
+ void ConnectionFromClient::set_preferred_contrast(Web::PageId page_id, Web::CSS::PreferredContrast contrast)
