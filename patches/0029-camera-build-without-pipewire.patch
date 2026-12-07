@@ -1,0 +1,18 @@
+diff --git a/Services/CameraServer/CMakeLists.txt b/Services/CameraServer/CMakeLists.txt
+index 0a176e2e0d..312d580ad4 100644
+--- a/Services/CameraServer/CMakeLists.txt
++++ b/Services/CameraServer/CMakeLists.txt
+@@ -46,11 +46,8 @@ if (APPLE)
+     target_compile_definitions(cameraserverservice PRIVATE CAMERASERVER_PLATFORM_BACKEND=1)
+     target_link_libraries(cameraserverservice PRIVATE "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo" "-framework Foundation")
+ elseif (NOT WIN32)
+-    if (LINUX AND NOT ANDROID)
+-        pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
+-    else()
+-        pkg_check_modules(PIPEWIRE IMPORTED_TARGET libpipewire-0.3)
+-    endif()
++    # NB: Sailfish OS has no PipeWire, so there the server is built without a camera backend (Iroise, patches/0029).
++    pkg_check_modules(PIPEWIRE IMPORTED_TARGET libpipewire-0.3)
+ 
+     if (PIPEWIRE_FOUND)
+         target_sources(cameraserverservice PRIVATE PipeWireCameraBackend.cpp)
