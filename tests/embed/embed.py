@@ -231,7 +231,7 @@ class Engine:
                     session = int(file.read().rsplit(')', 1)[1].split()[3])
             except OSError:
                 continue
-            if session == os.getsid(self.process.pid) and b'WebContent' in arguments:
+            if session == os.getsid(self.process.pid) and (b'WebContent' in arguments or b'ladybird-render' in arguments):
                 pids.append(int(pid))
         return pids
 
