@@ -87,6 +87,23 @@ int iroise_engine_main(char const* role, int argc, char** argv)
     Main::Arguments arguments { .argc = argc, .argv = argv, .strings = strings.span() };
 
     auto role_name = StringView { role, strlen(role) };
+    // Upstream names a helper by its executable (ladybird-net), which it used to name by its target (RequestServer).
+    static constexpr struct {
+        StringView executable;
+        StringView role;
+    } executable_roles[] = {
+        { "ladybird-audio"sv, "AudioServer"sv },
+        { "ladybird-gpu"sv, "Compositor"sv },
+        { "ladybird-image"sv, "ImageDecoder"sv },
+        { "ladybird-media"sv, "MediaServer"sv },
+        { "ladybird-net"sv, "RequestServer"sv },
+        { "ladybird-render"sv, "WebContent"sv },
+        { "ladybird-video"sv, "VideoDecoderServer"sv },
+    };
+    for (auto const& entry : executable_roles) {
+        if (role_name == entry.executable)
+            role_name = entry.role;
+    }
     // The audio client names itself "Ladybird" (pa_context_new in PulseAudioWrappers.cpp); the system shows the app's
     // name instead. libpulse applies PULSE_PROP_OVERRIDE over the client's own properties. The engine passes only an
     // allowlist of variables to its helpers, so this is set here, in the helper itself.
