@@ -29,12 +29,22 @@ cp -L "$BUILD/lib/libiroiseengine.so" "$ENGINE/"
 # NB: Compared by real path: the build directory is reached through symlinks (CI's checkout dir has changed name, and
 #     the CMake cache keeps the old one), so the paths ldd prints need not start with $BUILD.
 BUILD_REAL="$(realpath "$BUILD")"
-ldd "$BUILD/lib/libiroiseengine.so" | awk '/=>/ {print $3}' | sort -u |
+# NB: The engine loads the bundled FFmpeg (libavcodec and libswresample) at run time, with dlopen, since Ladybird
+#     2026.49: ldd does not list them, so they and what they link go in by name.
+FFMPEG_LIBS=("$BUILD"/vcpkg_installed/*/lib/libavcodec-ladybird.so.[0-9]* "$BUILD"/vcpkg_installed/*/lib/libswresample-ladybird.so.[0-9]*)
+for lib in "${FFMPEG_LIBS[@]}"; do
+    [[ "$lib" =~ \.so\.[0-9]+$ ]] || continue
+    [ -e "$lib" ] || { echo "bundle.sh: the bundled FFmpeg is missing: $lib" >&2; exit 1; }
+done
+{ ldd "$BUILD/lib/libiroiseengine.so"; for lib in "${FFMPEG_LIBS[@]}"; do ldd "$lib"; done; } | awk '/=>/ {print $3}' | sort -u |
     while read -r lib; do
         case "$(realpath "$lib")" in
             "$BUILD_REAL"/* | */libstdc++.so* | */libgcc_s.so*) cp -L "$lib" "$ENGINE/" ;;
         esac
     done
+for lib in "${FFMPEG_LIBS[@]}"; do
+    if [[ "$lib" =~ \.so\.[0-9]+$ ]]; then cp -L "$lib" "$ENGINE/"; fi
+done
 cp -a "$BUILD/share/Lagom" "$SHARE/share/"
 # ICU's data is a file of its own since Ladybird 3227c20e, which every engine process maps as its libraries load and
 # ends without. It is looked for beside the library that maps it and in ../share/Lagom/icu from there, which is not
