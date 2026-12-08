@@ -24,6 +24,7 @@
 
 class QQuickItemGrabResult;
 class QInputMethodEvent;
+class QJsonArray;
 
 // What the security panel shows about the page's connection and certificate.
 class SecurityInfo : public QObject
@@ -527,6 +528,7 @@ private:
     qint64 m_lastTouchMs = 0;
     qint64 m_lastTapMs = 0;
     void showKeyboard();
+    void offerSearchEngines(const QJsonArray &engines);
     qint64 m_lastUserInputMs = 0;
     int m_parentId = 0;
     static QString origin(const QUrl &url);

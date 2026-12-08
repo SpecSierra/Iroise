@@ -10,6 +10,7 @@
 
 #include "credentialstore.h"
 #include "DownloadModel.h"
+#include "searchenginemodel.h"
 
 #include <QBuffer>
 #include <QClipboard>
@@ -97,6 +98,15 @@ const char kPageAgentScript[] =
     "if(v!==video){video=v;post('video',v);}}"
     "['playing','pause','ended','emptied'].forEach(function(t){document.addEventListener(t,function(){soon('video',sendVideo);},true);});"
     "sendVideo();"
+    // The search engines the page describes (OpenSearch), which the settings then offer. Once its head is there.
+    "var engines='';"
+    "function sendEngines(){"
+    "var found=Array.prototype.filter.call(document.querySelectorAll('link[rel~=search i][href]'),function(l){"
+    "return l.type.trim().toLowerCase()==='application/opensearchdescription+xml';}).slice(0,4).map(function(l){"
+    "return {t:l.title.trim()||document.title.trim()||location.hostname,u:l.href};});"
+    "var k=JSON.stringify(found);if(found.length&&k!==engines){engines=k;post('search',found);}}"
+    "if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',sendEngines);else sendEngines();"
+    "addEventListener('load',sendEngines);"
     "return 0;})()";
 
 // Pauses every <video> and <audio> of the page, and of the frames in it that the page can reach.
@@ -1551,6 +1561,8 @@ void WebPage::pageMessage(const QString &kind, const QJsonValue &data)
     } else if (kind == QLatin1String("video")) {
         m_playsVideo = data.toBool();
         updateMediaState();
+    } else if (kind == QLatin1String("search")) {
+        offerSearchEngines(data.toArray());
     } else if (kind == QLatin1String("login")) {
         // NB: The site is the one the tab is at, never anything the page says. Only the tab's top document is heard,
         //     not its frames, but any script it runs can post this (an advertiser's included), so a login only
@@ -1662,6 +1674,21 @@ void WebPage::closeInputPicker()
     if (m_inputPickerActive) {
         m_inputPickerActive = false;
         emit inputPickerActiveChanged();
+    }
+}
+
+// What a page says it can be searched with. Nothing is fetched until the user picks one in the settings.
+void WebPage::offerSearchEngines(const QJsonArray &engines)
+{
+    if (privateBrowsing())
+        return;
+    for (const QJsonValue &value : engines) {
+        const QJsonObject engine = value.toObject();
+        const QString title = engine.value(QStringLiteral("t")).toString();
+        const QUrl description(engine.value(QStringLiteral("u")).toString());
+        if (title.isEmpty() || (description.scheme() != QLatin1String("https") && description.scheme() != QLatin1String("http")))
+            continue;
+        SearchEngineModel::instance()->add(title, description.toString());
     }
 }
 
