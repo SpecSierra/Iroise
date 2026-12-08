@@ -14,3 +14,23 @@ index fbd0272769..023d94efd2 100644
          break;
      case Mode::ReadWrite:
          protection = PROT_READ | PROT_WRITE;
+diff --git a/Libraries/LibIPC/Rust/src/shared_memory.rs b/Libraries/LibIPC/Rust/src/shared_memory.rs
+index 85c6240fd6..5bc545a3d8 100644
+--- a/Libraries/LibIPC/Rust/src/shared_memory.rs
++++ b/Libraries/LibIPC/Rust/src/shared_memory.rs
+@@ -107,12 +107,14 @@ impl MappedPayload {
+             return Err(io::Error::new(io::ErrorKind::InvalidData, "payload file with holes"));
+         }
+         // NB: The call maps the owned file read-only, and the mapping keeps the file once the descriptor is closed.
++        // NB: Private, not shared: kernels before 6.7 refuse a shared mapping of a write-sealed file (EPERM). Nobody can
++        //     write the file or this mapping, so it reads the same.
+         let address = unsafe {
+             libc::mmap(
+                 std::ptr::null_mut(),
+                 size,
+                 libc::PROT_READ,
+-                libc::MAP_SHARED,
++                libc::MAP_PRIVATE,
+                 file.as_raw_fd(),
+                 0,
+             )
