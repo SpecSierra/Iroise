@@ -312,6 +312,8 @@ void EngineView::engineMessage(const lb_embed_header& header, const QString& tex
         if (m_pageWantsTextInput != (header.a != 0)) {
             m_pageWantsTextInput = header.a != 0;
             emit pageWantsTextInputChanged();
+        } else if (m_pageWantsTextInput) {
+            textInputStillWanted();
         }
         break;
     case LB_EMBED_CLOSE_VIEW:

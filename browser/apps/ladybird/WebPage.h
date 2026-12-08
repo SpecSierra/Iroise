@@ -402,6 +402,7 @@ protected:
     // From the engine view below.
     void longPressed(const QPointF &position) override;
     void tapped(const QPointF &position) override;
+    void textInputStillWanted() override;
     void filePickerRequested(bool multiple) override;
     void colorPickerRequested(const QString &color) override;
     void pageColorChanged(int kind, const QString &color) override;
@@ -524,6 +525,8 @@ private:
     QString m_capturedLoginOrigin;
     QTimer m_offerLoginTimer;
     qint64 m_lastTouchMs = 0;
+    qint64 m_lastTapMs = 0;
+    void showKeyboard();
     qint64 m_lastUserInputMs = 0;
     int m_parentId = 0;
     static QString origin(const QUrl &url);

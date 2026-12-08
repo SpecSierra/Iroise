@@ -524,13 +524,27 @@ void WebPage::onPageWantsTextInputChanged()
     if (wantsInput && QDateTime::currentMSecsSinceEpoch() - m_lastTouchMs < 1500)
         fillLoginForFocusedForm();
     if (wantsInput) {
-        forceActiveFocus();
-        QGuiApplication::inputMethod()->update(Qt::ImEnabled | Qt::ImHints);
-        QGuiApplication::inputMethod()->show();
+        showKeyboard();
     } else if (hasActiveFocus()) {
         QGuiApplication::inputMethod()->update(Qt::ImEnabled);
         QGuiApplication::inputMethod()->hide();
     }
+}
+
+void WebPage::showKeyboard()
+{
+    forceActiveFocus();
+    QGuiApplication::inputMethod()->update(Qt::ImEnabled | Qt::ImHints);
+    QGuiApplication::inputMethod()->show();
+}
+
+// The keyboard can go while the field keeps the focus (the app was minimised, the keyboard swiped away), and then
+// nothing changes for the engine to report: a tap asks for it again.
+void WebPage::textInputStillWanted()
+{
+    // NB: Only after a tap: the engine says the same after every key.
+    if (QDateTime::currentMSecsSinceEpoch() - m_lastTapMs < 1500)
+        showKeyboard();
 }
 
 QVariant WebPage::inputMethodQuery(Qt::InputMethodQuery query) const
@@ -1653,6 +1667,7 @@ void WebPage::closeInputPicker()
 
 void WebPage::tapped(const QPointF &position)
 {
+    m_lastTapMs = QDateTime::currentMSecsSinceEpoch();
     const qreal scale = deviceScaleFactor();
     QString script = QString::fromLatin1(kInputPickerScript).arg(position.x() / scale, 0, 'f', 2).arg(position.y() / scale, 0, 'f', 2);
     evaluate(script, [this](const QJsonValue &value) {

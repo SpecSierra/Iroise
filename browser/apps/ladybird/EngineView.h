@@ -117,6 +117,8 @@ protected:
     virtual void longPressed(const QPointF&) { }
     // A finger that came down and went up in one place, which the engine makes a click of.
     virtual void tapped(const QPointF&) { }
+    // The engine said again that an editable element has focus, as it does after a tap or a key.
+    virtual void textInputStillWanted() { }
     virtual void filePickerRequested(bool multiple) { Q_UNUSED(multiple); }
     virtual void colorPickerRequested(const QString& color) { Q_UNUSED(color); }
     virtual void pageColorChanged(int kind, const QString& color) { Q_UNUSED(kind); Q_UNUSED(color); }
