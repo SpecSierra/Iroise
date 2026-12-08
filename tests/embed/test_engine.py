@@ -91,6 +91,19 @@ class Taps(EngineTest):
         self.engine.pump(0.3)
         self.assertEqual(self.engine.eval('field.value'), 'Iroise')
 
+    def assert_a_tap_brings_the_keyboard(self, kind):
+        self.engine.load(page('input.html#' + kind))
+        self.engine.tap(Engine.WIDTH / 2, Engine.HEIGHT / 4)
+        self.engine.wait_for('TEXT_INPUT', lambda message: message.a == 1)
+        self.assertEqual(self.engine.eval('field.type'), kind)
+
+    # Fields whose cursor position pages may not read (selectionStart is null).
+    def test_a_tap_on_an_email_field_brings_the_keyboard(self):
+        self.assert_a_tap_brings_the_keyboard('email')
+
+    def test_a_tap_on_a_number_field_brings_the_keyboard(self):
+        self.assert_a_tap_brings_the_keyboard('number')
+
 
 class Scrolling(EngineTest):
     def scroll_y(self):

@@ -1,0 +1,15 @@
+diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
+index 6ed62664dc..7976be0a94 100644
+--- a/Services/WebContent/ConnectionFromClient.cpp
++++ b/Services/WebContent/ConnectionFromClient.cpp
+@@ -3423,7 +3423,9 @@ void ConnectionFromClient::update_input_method_state(Web::PageId page_id)
+             caret_rect = page->page().enclosing_device_rect(*rect);
+ 
+         if (auto const* text_control = as_if<Web::HTML::FormAssociatedTextControlElement>(document->focused_area().ptr())) {
+-            if (text_control->selection_start_binding().has_value()) {
++            // NB: Not selectionStart, which is null for email and number inputs: they take text all the same.
++            auto const* input = as_if<Web::HTML::HTMLInputElement>(text_control->text_control_to_html_element());
++            if (!input || input->has_selectable_text()) {
+                 auto value = text_control->relevant_value();
+                 auto selection_start = text_control->selection_start();
+                 auto selection_end = text_control->selection_end();
