@@ -91,6 +91,15 @@ class Taps(EngineTest):
         self.engine.pump(0.3)
         self.assertEqual(self.engine.eval('field.value'), 'Iroise')
 
+    def test_a_tap_beside_a_field_takes_its_focus_and_the_keyboard(self):
+        self.engine.load(page('input.html'))
+        self.engine.tap(Engine.WIDTH / 2, Engine.HEIGHT / 4)
+        self.engine.wait_for('TEXT_INPUT', lambda message: message.a == 1)
+        # The field fills the upper half; below it there is nothing.
+        self.engine.tap(Engine.WIDTH / 2, Engine.HEIGHT * 3 / 4)
+        self.engine.wait_for('TEXT_INPUT', lambda message: message.a == 0)
+        self.assertEqual(self.engine.eval('document.activeElement.tagName'), 'BODY')
+
     def assert_a_tap_brings_the_keyboard(self, kind):
         self.engine.load(page('input.html#' + kind))
         self.engine.tap(Engine.WIDTH / 2, Engine.HEIGHT / 4)

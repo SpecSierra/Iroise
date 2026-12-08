@@ -1,0 +1,14 @@
+diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
+index 62d51e16c7..bfda1888bb 100644
+--- a/Libraries/LibWeb/Page/EventHandler.cpp
++++ b/Libraries/LibWeb/Page/EventHandler.cpp
+@@ -5769,6 +5769,9 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+                     document->update_layout(DOM::UpdateLayoutReason::EventHandlerHandleMouseDown);
+                     if (auto focus_target = focus_candidate_for_position(read, visual_viewport_position))
+                         HTML::run_focusing_steps(focus_target, nullptr, HTML::FocusTrigger::Click);
++                    else
++                        // INTEROP: As for a mouse click, a tap on nothing focusable focuses the document's viewport.
++                        HTML::run_focusing_steps(document);
+                 }
+                 if (m_navigable->active_document() != document)
+                     return EventResult::Handled;
