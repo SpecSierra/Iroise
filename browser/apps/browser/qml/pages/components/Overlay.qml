@@ -313,18 +313,13 @@ Shared.Background {
                                     // touch box.
                                     width: Theme.iconSizeMedium
                                     height: Theme.iconSizeMedium
-                                    icon.source: "image://theme/icon-m-clipboard"
-                                    onClicked: {
-                                        if (selToolbar.ci) {
-                                            selToolbar.ci.copyToClipboard()
-                                            selToolbar.ci.clearSelection()
-                                        }
-                                    }
+                                    icon.source: "image://theme/icon-m-select-all"
+                                    onClicked: { if (selToolbar.ci) selToolbar.ci.selectAll() }
                                 }
                                 Label {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    //% "Copy"
-                                    text: qsTrId("iroise-la-copy")
+                                    //% "Select All"
+                                    text: qsTrId("iroise-la-select_all")
                                     font.pixelSize: Theme.fontSizeExtraSmall
                                     color: Theme.highlightColor
                                 }
@@ -340,13 +335,18 @@ Shared.Background {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     width: Theme.iconSizeMedium
                                     height: Theme.iconSizeMedium
-                                    icon.source: "image://theme/icon-m-select-all"
-                                    onClicked: { if (selToolbar.ci) selToolbar.ci.selectAll() }
+                                    icon.source: "image://theme/icon-m-clipboard"
+                                    onClicked: {
+                                        if (selToolbar.ci) {
+                                            selToolbar.ci.copyToClipboard()
+                                            selToolbar.ci.clearSelection()
+                                        }
+                                    }
                                 }
                                 Label {
                                     anchors.horizontalCenter: parent.horizontalCenter
-                                    //% "Select All"
-                                    text: qsTrId("iroise-la-select_all")
+                                    //% "Copy"
+                                    text: qsTrId("iroise-la-copy")
                                     font.pixelSize: Theme.fontSizeExtraSmall
                                     color: Theme.highlightColor
                                 }
