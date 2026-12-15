@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibAudio/ClientConnection.cpp b/Libraries/LibAudio/ClientConnection.cpp
-index 077a435ee6..47646ed8bc 100644
+index d8d145ce13..226060ef27 100644
 --- a/Libraries/LibAudio/ClientConnection.cpp
 +++ b/Libraries/LibAudio/ClientConnection.cpp
 @@ -13,7 +13,10 @@

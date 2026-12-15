@@ -1308,9 +1308,8 @@ private:
             return;
         }
         if (header.type == LB_EMBED_SET_CERTIFICATE_EXCEPTIONS) {
-            Vector<ByteString> exceptions;
-            text.for_each_split_view('\n', SplitBehavior::Nothing, [&](StringView line) { exceptions.append(line); });
-            WebView::set_certificate_exceptions(move(exceptions));
+            // NB: Upstream keeps the certificates the user trusts itself now (about:certificate, and RequestServerManager
+            //     hands them to every RequestServer of the session), so the front end's list is no longer needed.
             return;
         }
         if (header.type == LB_EMBED_SET_SITE_OPTIONS) {

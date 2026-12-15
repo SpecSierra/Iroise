@@ -1,5 +1,5 @@
 diff --git a/Services/CameraServer/CMakeLists.txt b/Services/CameraServer/CMakeLists.txt
-index 0a176e2e0d..312d580ad4 100644
+index e78c608856..41a70806c6 100644
 --- a/Services/CameraServer/CMakeLists.txt
 +++ b/Services/CameraServer/CMakeLists.txt
 @@ -46,11 +46,8 @@ if (APPLE)

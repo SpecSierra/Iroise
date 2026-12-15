@@ -1,8 +1,8 @@
 diff --git a/Services/Compositor/SandboxLinux.cpp b/Services/Compositor/SandboxLinux.cpp
-index 725b5fd0f0..c1d709fda1 100644
+index c92ac20a51..9de0c0bb3c 100644
 --- a/Services/Compositor/SandboxLinux.cpp
 +++ b/Services/Compositor/SandboxLinux.cpp
-@@ -26,12 +26,21 @@ ErrorOr<void> restrict_filesystem(StringView resource_root)
+@@ -27,6 +27,14 @@ ErrorOr<void> restrict_filesystem(StringView resource_root)
      (void)Gfx::GlobalFontConfig::the();
  #endif
  
@@ -15,8 +15,9 @@ index 725b5fd0f0..c1d709fda1 100644
 +    return {};
 +#else
      Vector<Sandbox::PathRule> paths;
-     TRY(Sandbox::add_path_if_exists(paths, TRY(String::formatted("{}/fonts", resource_root)), Sandbox::PathRule::Access::ReadOnly));
-     TRY(Sandbox::add_gpu_driver_paths(paths));
+     auto shared_policy = sandbox_policy(resource_root);
+     for (auto const& path : shared_policy.paths)
+@@ -35,6 +43,7 @@ ErrorOr<void> restrict_filesystem(StringView resource_root)
  
      TRY(Sandbox::restrict_filesystem(paths.span()));
      return {};

@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWeb/HTML/Navigator.cpp b/Libraries/LibWeb/HTML/Navigator.cpp
-index 9b6845594c..e37eca5cbf 100644
+index 21b1ba6ca5..bac26719ba 100644
 --- a/Libraries/LibWeb/HTML/Navigator.cpp
 +++ b/Libraries/LibWeb/HTML/Navigator.cpp
-@@ -135,8 +135,8 @@ GC::Ref<CredentialManagement::CredentialsContainer> Navigator::credentials()
+@@ -173,8 +173,8 @@ GC::Ref<CredentialManagement::CredentialsContainer> Navigator::credentials()
  // https://w3c.github.io/pointerevents/#dom-navigator-maxtouchpoints
  WebIDL::Long Navigator::max_touch_points()
  {
@@ -13,42 +13,40 @@ index 9b6845594c..e37eca5cbf 100644
  }
  
  GC::Ref<ServiceWorker::ServiceWorkerContainer> Navigator::service_worker()
-diff --git a/Libraries/LibWeb/HTML/Window.cpp b/Libraries/LibWeb/HTML/Window.cpp
-index d4aa37583e..b7316568f4 100644
---- a/Libraries/LibWeb/HTML/Window.cpp
-+++ b/Libraries/LibWeb/HTML/Window.cpp
-@@ -615,10 +615,11 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
+diff --git a/Libraries/LibWeb/Rust/src/css/media_features.rs b/Libraries/LibWeb/Rust/src/css/media_features.rs
+index f306b3cfaa..f1f714998c 100644
+--- a/Libraries/LibWeb/Rust/src/css/media_features.rs
++++ b/Libraries/LibWeb/Rust/src/css/media_features.rs
+@@ -94,8 +94,9 @@ fn query_media_feature(environment: &MediaFeatureEnvironment, id: usize) -> FfiM
  
      // https://www.w3.org/TR/mediaqueries-5/#media-descriptor-table
-     switch (media_feature) {
-+    // A phone: a finger is the only pointer, and it cannot hover.
-     case CSS::MediaFeatureID::AnyHover:
--        return ident_media_feature_value(CSS::Keyword::Hover);
-+        return ident_media_feature_value(CSS::Keyword::None);
-     case CSS::MediaFeatureID::AnyPointer:
--        return ident_media_feature_value(CSS::Keyword::Fine);
-+        return ident_media_feature_value(CSS::Keyword::Coarse);
-     case CSS::MediaFeatureID::AspectRatio:
-         return ratio_media_feature_value(inner_width(), inner_height());
-     case CSS::MediaFeatureID::Color:
-@@ -651,7 +652,7 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
-     case CSS::MediaFeatureID::HorizontalViewportSegments:
-         return integer_media_feature_value(1);
-     case CSS::MediaFeatureID::Hover:
--        return ident_media_feature_value(CSS::Keyword::Hover);
-+        return ident_media_feature_value(CSS::Keyword::None);
-     case CSS::MediaFeatureID::InvertedColors:
-         return ident_media_feature_value(CSS::Keyword::None);
-     case CSS::MediaFeatureID::Monochrome:
-@@ -665,7 +666,7 @@ CSS::Parser::ValueParserFFI::FfiMediaFeatureValue Window::query_media_feature(CS
-     case CSS::MediaFeatureID::OverflowInline:
-         return ident_media_feature_value(CSS::Keyword::Scroll);
-     case CSS::MediaFeatureID::Pointer:
--        return ident_media_feature_value(CSS::Keyword::Fine);
-+        return ident_media_feature_value(CSS::Keyword::Coarse);
-     case CSS::MediaFeatureID::PrefersColorScheme: {
+     match id {
+-        media_feature_id::ANY_HOVER => ident(keyword::HOVER),
+-        media_feature_id::ANY_POINTER => ident(keyword::FINE),
++        // A phone: a finger is the only pointer, and it cannot hover.
++        media_feature_id::ANY_HOVER => ident(keyword::NONE),
++        media_feature_id::ANY_POINTER => ident(keyword::COARSE),
+         media_feature_id::ASPECT_RATIO => {
+             ratio(f64::from(environment.inner_width), f64::from(environment.inner_height))
+         }
+@@ -124,7 +125,7 @@ fn query_media_feature(environment: &MediaFeatureEnvironment, id: usize) -> FfiM
+         media_feature_id::GRID => integer(0.0),
+         media_feature_id::HEIGHT => length_from_integer(environment.inner_height),
+         media_feature_id::HORIZONTAL_VIEWPORT_SEGMENTS => integer(1.0),
+-        media_feature_id::HOVER => ident(keyword::HOVER),
++        media_feature_id::HOVER => ident(keyword::NONE),
+         media_feature_id::INVERTED_COLORS => ident(keyword::NONE),
+         media_feature_id::MONOCHROME => integer(0.0),
+         media_feature_id::NAV_CONTROLS => ident(keyword::BACK),
+@@ -135,7 +136,7 @@ fn query_media_feature(environment: &MediaFeatureEnvironment, id: usize) -> FfiM
+         }),
+         media_feature_id::OVERFLOW_BLOCK => ident(keyword::SCROLL),
+         media_feature_id::OVERFLOW_INLINE => ident(keyword::SCROLL),
+-        media_feature_id::POINTER => ident(keyword::FINE),
++        media_feature_id::POINTER => ident(keyword::COARSE),
          // https://github.com/w3c/csswg-drafts/issues/7213
          // An SVG used as an image answers with the used `color-scheme` of the element referencing
+         // it rather than with the page's preference, and the same image can be referenced twice on
 diff --git a/Libraries/LibWebCommon/Loader/UserAgent.h b/Libraries/LibWebCommon/Loader/UserAgent.h
 index fc2dc719b2..ad398703e2 100644
 --- a/Libraries/LibWebCommon/Loader/UserAgent.h

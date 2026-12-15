@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibCore/MappedFile.cpp b/Libraries/LibCore/MappedFile.cpp
-index fbd0272769..023d94efd2 100644
+index dd66bb3dd5..1655116adb 100644
 --- a/Libraries/LibCore/MappedFile.cpp
 +++ b/Libraries/LibCore/MappedFile.cpp
-@@ -63,7 +63,10 @@ ErrorOr<NonnullOwnPtr<MappedFile>> MappedFile::map_from_fd_range_and_close(int f
+@@ -78,7 +78,10 @@ ErrorOr<NonnullOwnPtr<MappedFile>> MappedFile::map_from_fd_range_and_close(int f
      switch (mode) {
      case Mode::ReadOnly:
          protection = PROT_READ;
@@ -15,10 +15,10 @@ index fbd0272769..023d94efd2 100644
      case Mode::ReadWrite:
          protection = PROT_READ | PROT_WRITE;
 diff --git a/Libraries/LibIPC/Rust/src/shared_memory.rs b/Libraries/LibIPC/Rust/src/shared_memory.rs
-index 85c6240fd6..5bc545a3d8 100644
+index 2d101d7c65..32479113c5 100644
 --- a/Libraries/LibIPC/Rust/src/shared_memory.rs
 +++ b/Libraries/LibIPC/Rust/src/shared_memory.rs
-@@ -107,12 +107,14 @@ impl MappedPayload {
+@@ -108,12 +108,14 @@ impl MappedPayload {
              return Err(io::Error::new(io::ErrorKind::InvalidData, "payload file with holes"));
          }
          // NB: The call maps the owned file read-only, and the mapping keeps the file once the descriptor is closed.

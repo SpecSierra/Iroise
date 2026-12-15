@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibGfx/CMakeLists.txt b/Libraries/LibGfx/CMakeLists.txt
-index 2855180a68..55f1650979 100644
+index 9bb9779465..32d4d4d1c6 100644
 --- a/Libraries/LibGfx/CMakeLists.txt
 +++ b/Libraries/LibGfx/CMakeLists.txt
-@@ -59,6 +59,10 @@ if (HAS_VULKAN)
+@@ -60,6 +60,10 @@ if (HAS_VULKAN)
      endif()
  endif()
  
@@ -13,8 +13,8 @@ index 2855180a68..55f1650979 100644
  if (HAS_FONTCONFIG)
      list(APPEND SOURCES Font/GlobalFontConfig.cpp Font/SystemFontMatcherFontconfig.cpp)
  elseif (APPLE)
-@@ -108,6 +112,12 @@ if (WIN32)
-     target_link_libraries(LibGfx PRIVATE dwrite)
+@@ -111,6 +115,12 @@ if (WIN32)
+     ladybird_delay_load(LibGfx dwrite.dll)
  endif()
  
 +if (USE_GLES_HYBRIS)
@@ -458,18 +458,18 @@ index 0000000000..84aaf72a86
 +
 +}
 diff --git a/Libraries/LibGfx/LinuxDmaBufHandle.cpp b/Libraries/LibGfx/LinuxDmaBufHandle.cpp
-index 64ddc9a106..ba44019df3 100644
+index 5a9fb1b4b0..d45aa38c0f 100644
 --- a/Libraries/LibGfx/LinuxDmaBufHandle.cpp
 +++ b/Libraries/LibGfx/LinuxDmaBufHandle.cpp
-@@ -25,6 +25,7 @@ ErrorOr<void> encode(Encoder& encoder, Gfx::LinuxDmaBufHandle const& dma_buf)
+@@ -100,6 +100,7 @@ ErrorOr<void> encode(Encoder& encoder, Gfx::LinuxDmaBufHandle const& dma_buf)
      TRY(encoder.encode(dma_buf.objects.size()));
      for (auto const& object : dma_buf.objects)
-         TRY(encoder.encode(TRY(IPC::File::clone_fd(object.fd()))));
+         TRY(encoder.encode(TRY(object.clone())));
 +    TRY(encoder.encode(dma_buf.identity));
      return {};
  }
  
-@@ -52,6 +53,7 @@ ErrorOr<Gfx::LinuxDmaBufHandle> decode(Decoder& decoder)
+@@ -127,6 +128,7 @@ ErrorOr<Gfx::LinuxDmaBufHandle> decode(Decoder& decoder)
          return Error::from_string_literal("dma-buf image has an unusable number of objects");
      for (size_t object_index = 0; object_index < object_count; object_index++)
          dma_buf.objects.unchecked_append(TRY(decoder.decode<IPC::File>()));
@@ -478,20 +478,21 @@ index 64ddc9a106..ba44019df3 100644
      for (auto const& plane : dma_buf.planes) {
          if (plane.object_index >= dma_buf.objects.size())
 diff --git a/Libraries/LibGfx/LinuxDmaBufHandle.h b/Libraries/LibGfx/LinuxDmaBufHandle.h
-index db366ed9fe..d3660bf9cd 100644
+index 24ab5c54f7..68edf7a585 100644
 --- a/Libraries/LibGfx/LinuxDmaBufHandle.h
 +++ b/Libraries/LibGfx/LinuxDmaBufHandle.h
-@@ -29,6 +29,8 @@ struct LinuxDmaBufHandle {
-     u64 modifier { 0 };
+@@ -37,6 +37,9 @@ struct LinuxDmaBufHandle {
      Vector<IPC::File, MAXIMUM_PLANE_COUNT> objects;
      Vector<LinuxDmaBufPlane, MAXIMUM_PLANE_COUNT> planes;
+ 
 +    // Names the buffer for as long as it lives, unlike the file's inode: before Linux 5.3 every dma-buf has the same one.
 +    u64 identity { 0 };
++
+     LinuxDmaBufFormat format() const { return { drm_format, modifier }; }
  };
  
- }
 diff --git a/Libraries/LibGfx/SharedImage.h b/Libraries/LibGfx/SharedImage.h
-index bead78452b..a0a0d81b36 100644
+index 61fd4144e4..02f8b97139 100644
 --- a/Libraries/LibGfx/SharedImage.h
 +++ b/Libraries/LibGfx/SharedImage.h
 @@ -32,6 +32,11 @@ struct WindowsD3DHandle {
@@ -507,7 +508,7 @@ index bead78452b..a0a0d81b36 100644
  struct VulkanImage;
  SharedImage duplicate_shared_image(VulkanImage const&);
 diff --git a/Libraries/LibGfx/SharedImageBuffer.cpp b/Libraries/LibGfx/SharedImageBuffer.cpp
-index fad7b6d1ff..d0dfa5cf20 100644
+index def9180e62..e2eaf4e862 100644
 --- a/Libraries/LibGfx/SharedImageBuffer.cpp
 +++ b/Libraries/LibGfx/SharedImageBuffer.cpp
 @@ -7,7 +7,7 @@
@@ -519,7 +520,7 @@ index fad7b6d1ff..d0dfa5cf20 100644
  #    include <libdrm/drm_fourcc.h>
  #    include <sys/mman.h>
  #endif
-@@ -33,7 +33,7 @@ SharedImageBuffer::SharedImageBuffer(Core::IOSurfaceHandle&& iosurface_handle, N
+@@ -34,7 +34,7 @@ SharedImageBuffer::SharedImageBuffer(Core::IOSurfaceHandle&& iosurface_handle, R
  #else
  static constexpr auto shared_image_buffer_format = BitmapFormat::BGRA8888;
  static constexpr auto shared_image_buffer_alpha_type = AlphaType::Premultiplied;
@@ -528,7 +529,7 @@ index fad7b6d1ff..d0dfa5cf20 100644
  static constexpr auto shared_image_buffer_drm_format = DRM_FORMAT_ARGB8888;
  
  static NonnullRefPtr<Bitmap> create_bitmap_from_linux_dmabuf(LinuxDmaBufHandle const& dmabuf)
-@@ -59,7 +59,7 @@ SharedImageBuffer::SharedImageBuffer(NonnullRefPtr<Bitmap> bitmap)
+@@ -60,7 +60,7 @@ SharedImageBuffer::SharedImageBuffer(NonnullRefPtr<Bitmap> bitmap)
  {
  }
  
@@ -537,7 +538,7 @@ index fad7b6d1ff..d0dfa5cf20 100644
  SharedImageBuffer::SharedImageBuffer(RefPtr<Bitmap> bitmap, LinuxDmaBufHandle&& dmabuf)
      : m_linux_dmabuf_handle(move(dmabuf))
      , m_bitmap(move(bitmap))
-@@ -113,7 +113,7 @@ ErrorOr<SharedImageBuffer> SharedImageBuffer::import_from_shared_image(SharedIma
+@@ -121,7 +121,7 @@ ErrorOr<SharedImageBuffer> SharedImageBuffer::import_from_shared_image(SharedIma
              return SharedImageBuffer(*shareable_bitmap.bitmap());
          },
          [](LinuxDmaBufHandle& dmabuf) -> SharedImageBuffer {
@@ -547,10 +548,10 @@ index fad7b6d1ff..d0dfa5cf20 100644
              if (dmabuf.modifier != DRM_FORMAT_MOD_LINEAR)
                  return SharedImageBuffer(nullptr, move(dmabuf));
 diff --git a/Libraries/LibGfx/SharedImageBuffer.h b/Libraries/LibGfx/SharedImageBuffer.h
-index b6415e0407..52ee50261d 100644
+index f7684b7b21..04a82f8c5a 100644
 --- a/Libraries/LibGfx/SharedImageBuffer.h
 +++ b/Libraries/LibGfx/SharedImageBuffer.h
-@@ -45,7 +45,7 @@ public:
+@@ -47,7 +47,7 @@ public:
  
  #ifdef AK_OS_MACOS
      Core::IOSurfaceHandle const& iosurface_handle() const { return m_iosurface_handle; }
@@ -559,7 +560,7 @@ index b6415e0407..52ee50261d 100644
      LinuxDmaBufHandle const* linux_dmabuf_handle() const { return m_linux_dmabuf_handle.has_value() ? &m_linux_dmabuf_handle.value() : nullptr; }
  #elif defined(USE_DIRECTX)
      WindowsD3DHandle const* windows_d3d_handle() const { return m_windows_d3d_handle.has_value() ? &m_windows_d3d_handle.value() : nullptr; }
-@@ -57,7 +57,7 @@ private:
+@@ -59,7 +59,7 @@ private:
      Core::IOSurfaceHandle m_iosurface_handle;
  #else
      explicit SharedImageBuffer(NonnullRefPtr<Bitmap>);
@@ -569,7 +570,7 @@ index b6415e0407..52ee50261d 100644
      Optional<LinuxDmaBufHandle> m_linux_dmabuf_handle;
  #    endif
 diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
-index d835c6b3c6..8d162f9d24 100644
+index ddef0b1a74..f10b13c997 100644
 --- a/Meta/CMake/check_for_dependencies.cmake
 +++ b/Meta/CMake/check_for_dependencies.cmake
 @@ -79,7 +79,16 @@ if (NOT APPLE AND NOT ANDROID AND NOT WIN32)
@@ -591,7 +592,7 @@ index d835c6b3c6..8d162f9d24 100644
      find_package(Vulkan QUIET)
      find_program(GLSLANG_VALIDATOR glslangValidator)
 diff --git a/Services/Compositor/BackingStoreFactory.cpp b/Services/Compositor/BackingStoreFactory.cpp
-index 6a487f319e..2da61f2f29 100644
+index d8c44abccb..ae439757b5 100644
 --- a/Services/Compositor/BackingStoreFactory.cpp
 +++ b/Services/Compositor/BackingStoreFactory.cpp
 @@ -21,9 +21,13 @@
@@ -611,7 +612,7 @@ index 6a487f319e..2da61f2f29 100644
      auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, skia_backend_context, {}, Gfx::PaintingSurface::TextAntialiasing::LCD);
 @@ -41,7 +45,7 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_shareable_bitmap_backing_store
      if (skia_backend_context)
-         return Gfx::PaintingSurface::create_from_shared_image_buffer(buffer, *skia_backend_context);
+         return MUST(Gfx::PaintingSurface::create_from_shared_image_buffer(buffer, *skia_backend_context));
  #else
 -#    if defined(USE_DIRECTX) || defined(USE_VULKAN)
 +#    if defined(USE_DIRECTX) || defined(USE_VULKAN) || defined(USE_GLES_HYBRIS)
@@ -657,10 +658,10 @@ index 6a487f319e..2da61f2f29 100644
          return Error::from_string_literal("Shared GPU images need a GPU");
      auto backing_store = create_shared_gpu_backing_store(size, *skia_backend_context);
 diff --git a/Services/Compositor/PaintingSurface.cpp b/Services/Compositor/PaintingSurface.cpp
-index 9a06d08897..50cb553b15 100644
+index 74992098d2..c06e48e7c9 100644
 --- a/Services/Compositor/PaintingSurface.cpp
 +++ b/Services/Compositor/PaintingSurface.cpp
-@@ -28,6 +28,10 @@
+@@ -29,6 +29,10 @@
  #    include <LibGfx/VulkanImage.h>
  #    include <gpu/ganesh/vk/GrVkBackendSurface.h>
  #    include <gpu/ganesh/vk/GrVkTypes.h>
@@ -671,7 +672,7 @@ index 9a06d08897..50cb553b15 100644
  #elif defined(USE_DIRECTX)
  #    include <AK/Windows.h>
  #    include <LibGfx/D3DSharedTexture.h>
-@@ -66,7 +70,7 @@ PaintingSurface::Impl& PaintingSurface::impl() const
+@@ -97,7 +101,7 @@ PaintingSurface::Impl& PaintingSurface::impl() const
      return *static_cast<Impl*>(Compositor::RustFFI::compositor_painting_surface_skia_surface(this));
  }
  
@@ -680,7 +681,7 @@ index 9a06d08897..50cb553b15 100644
  static GrSurfaceOrigin origin_to_sk_origin(PaintingSurface::Origin origin)
  {
      switch (origin) {
-@@ -240,6 +244,26 @@ NonnullRefPtr<PaintingSurface> PaintingSurface::wrap_bitmap(Bitmap& bitmap, Text
+@@ -279,6 +283,26 @@ NonnullRefPtr<PaintingSurface> PaintingSurface::wrap_bitmap(Bitmap& bitmap, Text
      return adopt_impl(size, make<Impl>(RefPtr<SkiaBackendContext> {}, surface, bitmap));
  }
  
@@ -705,13 +706,13 @@ index 9a06d08897..50cb553b15 100644
 +#endif
 +
  #ifdef AK_OS_MACOS
- NonnullRefPtr<PaintingSurface> PaintingSurface::create_from_shared_image_buffer(SharedImageBuffer& shared_image_buffer, NonnullRefPtr<SkiaBackendContext> context, Origin origin)
+ ErrorOr<NonnullRefPtr<PaintingSurface>> PaintingSurface::create_from_shared_image_buffer(SharedImageBuffer& shared_image_buffer, NonnullRefPtr<SkiaBackendContext> context, Origin origin)
  {
 diff --git a/Services/Compositor/PaintingSurface.h b/Services/Compositor/PaintingSurface.h
-index fcb19ab1fb..dfef97e2a5 100644
+index 90c9ccb89c..fa53434b1f 100644
 --- a/Services/Compositor/PaintingSurface.h
 +++ b/Services/Compositor/PaintingSurface.h
-@@ -24,6 +24,14 @@ struct VulkanImage;
+@@ -25,6 +25,14 @@ struct VulkanImage;
  }
  #endif
  
@@ -726,7 +727,7 @@ index fcb19ab1fb..dfef97e2a5 100644
  #ifdef USE_DIRECTX
  #    include <AK/Error.h>
  
-@@ -76,6 +84,10 @@ public:
+@@ -77,6 +85,10 @@ public:
      static NonnullRefPtr<PaintingSurface> create_from_vkimage(NonnullRefPtr<SkiaBackendContext> context, NonnullRefPtr<VulkanImage> vulkan_image, Origin origin, TextAntialiasing = TextAntialiasing::Grayscale);
  #endif
  
@@ -738,10 +739,10 @@ index fcb19ab1fb..dfef97e2a5 100644
      static ErrorOr<NonnullRefPtr<PaintingSurface>> create_from_d3d_texture(NonnullRefPtr<SkiaBackendContext>, NonnullRefPtr<D3DSharedTexture>, Origin = Origin::TopLeft);
      // Over the texture as one that is drawn from as well as into, so that a snapshot of the surface shares the texture
 diff --git a/Services/Compositor/SkiaBackendContext.cpp b/Services/Compositor/SkiaBackendContext.cpp
-index be76a7e037..80ce7800d9 100644
+index 01fc79be03..a29b8507b5 100644
 --- a/Services/Compositor/SkiaBackendContext.cpp
 +++ b/Services/Compositor/SkiaBackendContext.cpp
-@@ -41,6 +41,12 @@ template<>
+@@ -40,6 +40,12 @@ template<>
  constexpr bool AllocatedWithSystemAllocator<skgpu::VulkanExtensions> = true;
  #endif
  
@@ -754,16 +755,7 @@ index be76a7e037..80ce7800d9 100644
  #ifdef AK_OS_MACOS
  #    include <gpu/ganesh/GrBackendSurface.h>
  #    include <gpu/ganesh/mtl/GrMtlBackendContext.h>
-@@ -50,7 +56,7 @@ constexpr bool AllocatedWithSystemAllocator<skgpu::VulkanExtensions> = true;
- 
- namespace Gfx {
- 
--#if defined(AK_OS_MACOS) || defined(USE_DIRECTX) || defined(USE_VULKAN)
-+#if defined(AK_OS_MACOS) || defined(USE_DIRECTX) || defined(USE_VULKAN) || defined(USE_GLES_HYBRIS)
- static constexpr size_t skia_resource_cache_limit = 256 * MiB;
- #endif
- static constexpr auto skia_deferred_cleanup_interval = AK::Duration::from_seconds(1);
-@@ -248,6 +254,13 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_independent_gpu_backend([[
+@@ -259,6 +265,13 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_independent_gpu_backend([[
      }
      auto vulkan_context = maybe_vulkan_context.release_value();
      return create_vulkan_context(vulkan_context);
@@ -777,7 +769,7 @@ index be76a7e037..80ce7800d9 100644
  #else
      return {};
  #endif
-@@ -430,4 +443,59 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_metal_context(NonnullRefPt
+@@ -438,4 +451,59 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_metal_context(NonnullRefPt
  }
  #endif
  
@@ -874,7 +866,7 @@ index a6eb03d157..cdab2dec60 100644
  private:
      void perform_post_flush_cleanup();
 diff --git a/vcpkg.json b/vcpkg.json
-index 06af2df162..b7646858eb 100644
+index a9d63ceb28..02271f1aa2 100644
 --- a/vcpkg.json
 +++ b/vcpkg.json
 @@ -49,15 +49,7 @@
@@ -894,7 +886,7 @@ index 06af2df162..b7646858eb 100644
        ]
      },
      {
-@@ -232,6 +224,7 @@
+@@ -224,6 +216,7 @@
          "fontconfig",
          "harfbuzz",
          "icu",

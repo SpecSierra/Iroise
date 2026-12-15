@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibSandbox/Seccomp.cpp b/Libraries/LibSandbox/Seccomp.cpp
-index ef07c08cda..63346350f6 100644
+index 1b5aeac6fc..b0fad30f1c 100644
 --- a/Libraries/LibSandbox/Seccomp.cpp
 +++ b/Libraries/LibSandbox/Seccomp.cpp
 @@ -2874,6 +2874,13 @@ void SeccompPolicy::allow_gpu_device_operations()

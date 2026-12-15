@@ -1,293 +1,389 @@
-diff --git a/Services/RequestServer/CMakeLists.txt b/Services/RequestServer/CMakeLists.txt
-index 14b64b2600..0582596a0d 100644
---- a/Services/RequestServer/CMakeLists.txt
-+++ b/Services/RequestServer/CMakeLists.txt
-@@ -6,6 +6,7 @@ set(SOURCES
-     ControlConnectionFromClient.cpp
-     CURL.cpp
-     DNSStreamCurl.cpp
-+    NetworkChange.cpp
-     Request.cpp
-     RequestPipe.cpp
-     Resolver.cpp
-diff --git a/Services/RequestServer/NetworkChange.cpp b/Services/RequestServer/NetworkChange.cpp
+diff --git a/Services/RequestServer/Rust/src/curl.rs b/Services/RequestServer/Rust/src/curl.rs
+index 632b419924..890faa0f56 100644
+--- a/Services/RequestServer/Rust/src/curl.rs
++++ b/Services/RequestServer/Rust/src/curl.rs
+@@ -135,6 +135,14 @@ impl Easy {
+     pub fn new() -> Option<Self> {
+         // SAFETY: libcurl was initialized before the service started.
+         let handle = NonNull::new(unsafe { curl_easy_init() })?;
++        // Iroise, patches/0023: libcurl's sockets are tracked, so that a change of network can close the ones it strands.
++        #[cfg(target_os = "linux")]
++        // SAFETY: The handle is alive, and the options take a callback each.
++        unsafe {
++            use crate::network_change::{close_socket, open_socket};
++            curl_easy_setopt(handle.as_ptr(), CURLOPT_OPENSOCKETFUNCTION, open_socket as unsafe extern "C" fn(_, _, _) -> _);
++            curl_easy_setopt(handle.as_ptr(), CURLOPT_CLOSESOCKETFUNCTION, close_socket as unsafe extern "C" fn(_, _) -> _);
++        }
+         Some(Self {
+             handle,
+             lists: RefCell::default(),
+diff --git a/Services/RequestServer/Rust/src/curl_sys.rs b/Services/RequestServer/Rust/src/curl_sys.rs
+index 1776763ccf..5cfd89b03b 100644
+--- a/Services/RequestServer/Rust/src/curl_sys.rs
++++ b/Services/RequestServer/Rust/src/curl_sys.rs
+@@ -43,6 +43,19 @@ pub type curl_socket_callback =
+ pub type curl_xferinfo_callback =
+     unsafe extern "C" fn(*mut c_void, curl_off_t, curl_off_t, curl_off_t, curl_off_t) -> c_int;
+ pub type curl_multi_timer_callback = unsafe extern "C" fn(*mut CURLM, c_long, *mut c_void) -> c_int;
++/// What libcurl asks `CURLOPT_OPENSOCKETFUNCTION` to open a socket for; only the start of its `curl_sockaddr`.
++#[cfg(target_os = "linux")]
++#[repr(C)]
++pub struct curl_sockaddr {
++    pub family: c_int,
++    pub socktype: c_int,
++    pub protocol: c_int,
++    pub addrlen: core::ffi::c_uint,
++}
++
++#[cfg(target_os = "linux")]
++pub type curlsocktype = c_int;
++
+ pub type curl_ssl_ctx_callback = unsafe extern "C" fn(*mut CURL, *mut c_void, *mut c_void) -> c_int;
+ 
+ /// The start of what libcurl says about itself, which is all of it that the service reads.
+@@ -156,6 +169,8 @@ pub const CURLOPT_REDIR_PROTOCOLS_STR: StringOption = StringOption(10319);
+ pub const CURLOPT_WRITEFUNCTION: c_int = 20011;
+ pub const CURLOPT_HEADERFUNCTION: c_int = 20079;
+ pub const CURLOPT_SSL_CTX_FUNCTION: c_int = 20108;
++pub const CURLOPT_OPENSOCKETFUNCTION: c_int = 20163;
++pub const CURLOPT_CLOSESOCKETFUNCTION: c_int = 20167;
+ pub const CURLOPT_XFERINFOFUNCTION: c_int = 20219;
+ // NB: This is no `OffsetOption`, as it says how many bytes libcurl reads through the pointer of `CURLOPT_POSTFIELDS`.
+ pub const CURLOPT_POSTFIELDSIZE_LARGE: c_int = 30120;
+diff --git a/Services/RequestServer/Rust/src/lib.rs b/Services/RequestServer/Rust/src/lib.rs
+index b527b083fc..de50d800fc 100644
+--- a/Services/RequestServer/Rust/src/lib.rs
++++ b/Services/RequestServer/Rust/src/lib.rs
+@@ -26,6 +26,7 @@ mod curl;
+ mod curl_sys;
+ mod debug;
+ mod dns;
++mod network_change;
+ mod network_usage;
+ mod openssl;
+ mod openssl_sys;
+diff --git a/Services/RequestServer/Rust/src/network_change.rs b/Services/RequestServer/Rust/src/network_change.rs
 new file mode 100644
-index 0000000000..df3785dfdf
+index 0000000000..f9012c6ba9
 --- /dev/null
-+++ b/Services/RequestServer/NetworkChange.cpp
-@@ -0,0 +1,174 @@
++++ b/Services/RequestServer/Rust/src/network_change.rs
+@@ -0,0 +1,306 @@
 +/*
 + * Copyright (c) 2026, the Iroise authors
 + *
 + * SPDX-License-Identifier: BSD-2-Clause
 + */
 +
-+#include <AK/Format.h>
-+#include <AK/HashTable.h>
-+#include <AK/Optional.h>
-+#include <AK/String.h>
-+#include <LibCore/Notifier.h>
-+#include <LibCore/Timer.h>
-+#include <RequestServer/NetworkChange.h>
++//! Closes the connections that a change of network has stranded (Iroise, patches/0023). A VPN that comes up takes the
++//! traffic of the connections opened before it, and one that goes down takes their address with it, but libcurl keeps
++//! such connections and reuses them, so open sites hang for minutes. The sockets of libcurl are tracked here, and
++//! when the routing changes, those whose way out has changed are shut down, which libcurl notices as it would a
++//! connection that the server closed.
 +
-+#if defined(AK_OS_LINUX)
-+#    include <errno.h>
-+#    include <ifaddrs.h>
-+#    include <linux/netlink.h>
-+#    include <linux/rtnetlink.h>
-+#    include <netinet/in.h>
-+#    include <string.h>
-+#    include <sys/socket.h>
-+#    include <unistd.h>
-+#endif
++#[cfg(target_os = "linux")]
++pub use linux::{close_socket, open_socket, watch_for_network_changes};
 +
-+namespace RequestServer {
++#[cfg(target_os = "linux")]
++mod linux {
++    use core::ffi::{c_int, c_uint};
++    use std::collections::HashSet;
++    use std::mem::{size_of, zeroed};
++    use std::os::fd::{FromRawFd, OwnedFd};
++    use std::ptr::null_mut;
++    use std::sync::{Mutex, MutexGuard, PoisonError};
++    use std::time::Duration;
 +
-+static HashTable<int>& sockets_of_curl()
-+{
-+    static HashTable<int> sockets;
-+    return sockets;
-+}
++    use tokio::io::unix::AsyncFd;
 +
-+curl_socket_t open_socket_for_curl(void*, curlsocktype, curl_sockaddr* address)
-+{
-+#if defined(AK_OS_LINUX)
-+    auto fd = socket(address->family, address->socktype | SOCK_CLOEXEC, address->protocol);
-+#else
-+    auto fd = socket(address->family, address->socktype, address->protocol);
-+#endif
-+    if (fd < 0)
-+        return CURL_SOCKET_BAD;
-+    sockets_of_curl().set(fd);
-+    return fd;
-+}
++    use crate::curl_sys::{CURL_SOCKET_BAD, curl_sockaddr, curl_socket_t, curlsocktype};
 +
-+int close_socket_for_curl(void*, curl_socket_t fd)
-+{
-+    sockets_of_curl().remove(fd);
-+    return close(fd);
-+}
++    // NB: These are the numbers of RTNLGRP_IPV4_RULE and RTNLGRP_IPV6_RULE in <linux/rtnetlink.h>.
++    const RTNLGRP_IPV4_RULE: u32 = 8;
++    const RTNLGRP_IPV6_RULE: u32 = 19;
 +
-+#if defined(AK_OS_LINUX)
++    /// A change comes as a burst of messages; the connections are looked at once it has settled.
++    const SETTLE_DELAY: Duration = Duration::from_millis(300);
 +
-+static bool same_address(sockaddr_storage const& a, sockaddr_storage const& b)
-+{
-+    if (a.ss_family != b.ss_family)
-+        return false;
-+    if (a.ss_family == AF_INET)
-+        return reinterpret_cast<sockaddr_in const&>(a).sin_addr.s_addr == reinterpret_cast<sockaddr_in const&>(b).sin_addr.s_addr;
-+    if (a.ss_family == AF_INET6)
-+        return memcmp(&reinterpret_cast<sockaddr_in6 const&>(a).sin6_addr, &reinterpret_cast<sockaddr_in6 const&>(b).sin6_addr, sizeof(in6_addr)) == 0;
-+    return false;
-+}
++    static SOCKETS_OF_CURL: Mutex<Option<HashSet<c_int>>> = Mutex::new(None);
 +
-+// The interface that has the address, if any still has it.
-+static Optional<String> interface_with_address(ifaddrs const* interfaces, sockaddr_storage const& address)
-+{
-+    for (auto const* interface = interfaces; interface; interface = interface->ifa_next) {
-+        if (!interface->ifa_addr || interface->ifa_addr->sa_family != address.ss_family)
-+            continue;
-+        sockaddr_storage candidate {};
-+        memcpy(&candidate, interface->ifa_addr, address.ss_family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6));
-+        if (same_address(candidate, address))
-+            return MUST(String::from_utf8(StringView { interface->ifa_name, strlen(interface->ifa_name) }));
-+    }
-+    return {};
-+}
-+
-+// A connection is stranded once its address is gone, or once the way to its peer leaves by another interface than the
-+// one its address is on: a VPN that came up takes the traffic of connections opened before it, and one that went down
-+// takes its address with it. A new address on the same interface, as IPv6 privacy addresses come and go, strands
-+// nothing.
-+static bool is_stranded(int fd, ifaddrs const* interfaces)
-+{
-+    sockaddr_storage local {};
-+    sockaddr_storage peer {};
-+    socklen_t length = sizeof(local);
-+    if (getsockname(fd, reinterpret_cast<sockaddr*>(&local), &length) < 0 || (local.ss_family != AF_INET && local.ss_family != AF_INET6))
-+        return false;
-+    length = sizeof(peer);
-+    if (getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &length) < 0)
-+        return false;
-+
-+    auto interface_of_connection = interface_with_address(interfaces, local);
-+    if (!interface_of_connection.has_value())
-+        return true;
-+
-+    // Connecting a datagram socket sends nothing; it asks the kernel for the route, and with it the address a new
-+    // connection to the peer would come from.
-+    auto probe = socket(peer.ss_family, SOCK_DGRAM | SOCK_CLOEXEC, 0);
-+    if (probe < 0)
-+        return false;
-+    sockaddr_storage source {};
-+    length = sizeof(source);
-+    bool has_route = connect(probe, reinterpret_cast<sockaddr*>(&peer), peer.ss_family == AF_INET ? sizeof(sockaddr_in) : sizeof(sockaddr_in6)) == 0
-+        && getsockname(probe, reinterpret_cast<sockaddr*>(&source), &length) == 0;
-+    close(probe);
-+    if (!has_route)
-+        return true;
-+    if (same_address(source, local))
-+        return false;
-+    return interface_with_address(interfaces, source) != interface_of_connection;
-+}
-+
-+static void close_stranded_connections()
-+{
-+    ifaddrs* interfaces = nullptr;
-+    if (getifaddrs(&interfaces) < 0)
-+        return;
-+    size_t closed = 0;
-+    for (auto fd : sockets_of_curl()) {
-+        if (!is_stranded(fd, interfaces))
-+            continue;
-+        // libcurl owns the socket and closes it: shutting it down wakes whatever waits on it, and libcurl finds it at
-+        // its end, as it does a cached connection it would reuse.
-+        shutdown(fd, SHUT_RDWR);
-+        ++closed;
-+    }
-+    freeifaddrs(interfaces);
-+    if (closed > 0)
-+        dbgln("RequestServer: the network changed; closed {} stranded connection(s)", closed);
-+}
-+
-+void watch_for_network_changes()
-+{
-+    auto fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE);
-+    if (fd < 0) {
-+        dbgln("RequestServer: cannot watch for network changes: {}", strerror(errno));
-+        return;
-+    }
-+    sockaddr_nl address {};
-+    address.nl_family = AF_NETLINK;
-+    // A VPN may change only the routing rules, as WireGuard's does, so those are listened to as well.
-+    address.nl_groups = RTMGRP_LINK | RTMGRP_IPV4_IFADDR | RTMGRP_IPV6_IFADDR | RTMGRP_IPV4_ROUTE | RTMGRP_IPV6_ROUTE
-+        | (1u << (RTNLGRP_IPV4_RULE - 1)) | (1u << (RTNLGRP_IPV6_RULE - 1));
-+    if (bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) < 0) {
-+        dbgln("RequestServer: cannot watch for network changes: {}", strerror(errno));
-+        close(fd);
-+        return;
++    fn sockets_of_curl() -> MutexGuard<'static, Option<HashSet<c_int>>> {
++        SOCKETS_OF_CURL.lock().unwrap_or_else(PoisonError::into_inner)
 +    }
 +
-+    // A change comes as a burst of messages; the connections are looked at once it has settled. The timer and the
-+    // notifier live as long as the process, and are left to its exit rather than destroyed after the event loop.
-+    auto* settle_timer = &Core::Timer::create_single_shot(AK::Duration::from_milliseconds(300), [] {
-+        close_stranded_connections();
-+    }).leak_ref();
-+    auto* notifier = &Core::Notifier::construct(fd, Core::NotificationType::Read).leak_ref();
-+    notifier->on_activation = [fd, settle_timer] {
-+        char buffer[8192];
-+        while (recv(fd, buffer, sizeof(buffer), 0) > 0) { }
-+        settle_timer->restart();
-+    };
++    /// `CURLOPT_OPENSOCKETFUNCTION`: opens the socket that libcurl asks for, and remembers it.
++    ///
++    /// # Safety
++    /// `address` must point to the address that libcurl wants a socket for.
++    pub unsafe extern "C" fn open_socket(_: *mut core::ffi::c_void, _: curlsocktype, address: *mut curl_sockaddr) -> curl_socket_t {
++        // SAFETY: libcurl passes a live address.
++        let address = unsafe { &*address };
++        // SAFETY: Plain system call.
++        let fd = unsafe { libc::socket(address.family, address.socktype | libc::SOCK_CLOEXEC, address.protocol) };
++        if fd < 0 {
++            return CURL_SOCKET_BAD;
++        }
++        sockets_of_curl().get_or_insert_default().insert(fd);
++        fd
++    }
++
++    /// `CURLOPT_CLOSESOCKETFUNCTION`: closes a socket that libcurl is done with.
++    ///
++    /// # Safety
++    /// `fd` must be a socket that `open_socket` returned.
++    pub unsafe extern "C" fn close_socket(_: *mut core::ffi::c_void, fd: curl_socket_t) -> c_int {
++        if let Some(sockets) = sockets_of_curl().as_mut() {
++            sockets.remove(&fd);
++        }
++        // SAFETY: libcurl hands over the socket to close.
++        unsafe { libc::close(fd) }
++    }
++
++    fn same_address(a: &libc::sockaddr_storage, b: &libc::sockaddr_storage) -> bool {
++        if a.ss_family != b.ss_family {
++            return false;
++        }
++        // SAFETY: The family says which address the storage holds.
++        unsafe {
++            match c_int::from(a.ss_family) {
++                libc::AF_INET => {
++                    let (a, b) = (
++                        &*(a as *const _ as *const libc::sockaddr_in),
++                        &*(b as *const _ as *const libc::sockaddr_in),
++                    );
++                    a.sin_addr.s_addr == b.sin_addr.s_addr
++                }
++                libc::AF_INET6 => {
++                    let (a, b) = (
++                        &*(a as *const _ as *const libc::sockaddr_in6),
++                        &*(b as *const _ as *const libc::sockaddr_in6),
++                    );
++                    a.sin6_addr.s6_addr == b.sin6_addr.s6_addr
++                }
++                _ => false,
++            }
++        }
++    }
++
++    fn address_length(family: libc::sa_family_t) -> libc::socklen_t {
++        (if c_int::from(family) == libc::AF_INET {
++            size_of::<libc::sockaddr_in>()
++        } else {
++            size_of::<libc::sockaddr_in6>()
++        }) as libc::socklen_t
++    }
++
++    /// The interfaces and their addresses, as `getifaddrs` lists them.
++    struct Interfaces(*mut libc::ifaddrs);
++
++    impl Interfaces {
++        fn new() -> Option<Self> {
++            let mut list = null_mut();
++            // SAFETY: Plain system call, which fills in the list.
++            (unsafe { libc::getifaddrs(&raw mut list) } == 0).then_some(Self(list))
++        }
++
++        /// The interface that has the address, if any still has it.
++        fn with_address(&self, address: &libc::sockaddr_storage) -> Option<Vec<u8>> {
++            let mut entry = self.0;
++            while !entry.is_null() {
++                // SAFETY: The entries of the list live until it is freed.
++                let interface = unsafe { &*entry };
++                entry = interface.ifa_next;
++                if interface.ifa_addr.is_null() {
++                    continue;
++                }
++                // SAFETY: A non-null address has at least its family.
++                if unsafe { (*interface.ifa_addr).sa_family } != address.ss_family {
++                    continue;
++                }
++                // SAFETY: Storage that holds any address.
++                let mut candidate: libc::sockaddr_storage = unsafe { zeroed() };
++                // SAFETY: The address of an interface of this family has this length.
++                unsafe {
++                    std::ptr::copy_nonoverlapping(
++                        interface.ifa_addr.cast::<u8>(),
++                        (&raw mut candidate).cast::<u8>(),
++                        address_length(address.ss_family) as usize,
++                    );
++                }
++                if same_address(&candidate, address) {
++                    // SAFETY: The name is a C string.
++                    return Some(unsafe { std::ffi::CStr::from_ptr(interface.ifa_name) }.to_bytes().to_vec());
++                }
++            }
++            None
++        }
++    }
++
++    impl Drop for Interfaces {
++        fn drop(&mut self) {
++            // SAFETY: The list came from `getifaddrs`.
++            unsafe { libc::freeifaddrs(self.0) };
++        }
++    }
++
++    /// A connection is stranded once its address is gone, or once the way to its peer leaves by another interface
++    /// than the one its address is on: a VPN that came up takes the traffic of connections opened before it, and one
++    /// that went down takes its address with it. A new address on the same interface, as IPv6 privacy addresses come
++    /// and go, strands nothing.
++    fn is_stranded(fd: c_int, interfaces: &Interfaces) -> bool {
++        // SAFETY: Storage that holds any address.
++        let mut local: libc::sockaddr_storage = unsafe { zeroed() };
++        let mut peer: libc::sockaddr_storage = unsafe { zeroed() };
++        let mut length = size_of::<libc::sockaddr_storage>() as libc::socklen_t;
++        // SAFETY: Plain system calls, which fill in the storage.
++        if unsafe { libc::getsockname(fd, (&raw mut local).cast(), &raw mut length) } < 0
++            || (c_int::from(local.ss_family) != libc::AF_INET && c_int::from(local.ss_family) != libc::AF_INET6)
++        {
++            return false;
++        }
++        length = size_of::<libc::sockaddr_storage>() as libc::socklen_t;
++        // SAFETY: As above.
++        if unsafe { libc::getpeername(fd, (&raw mut peer).cast(), &raw mut length) } < 0 {
++            return false;
++        }
++
++        let Some(interface_of_connection) = interfaces.with_address(&local) else {
++            return true;
++        };
++
++        // Connecting a datagram socket sends nothing; it asks the kernel for the route, and with it the address a new
++        // connection to the peer would come from.
++        // SAFETY: Plain system call.
++        let probe = unsafe { libc::socket(c_int::from(peer.ss_family), libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, 0) };
++        if probe < 0 {
++            return false;
++        }
++        // SAFETY: Storage that holds any address.
++        let mut source: libc::sockaddr_storage = unsafe { zeroed() };
++        length = size_of::<libc::sockaddr_storage>() as libc::socklen_t;
++        // SAFETY: Plain system calls on the probe, which is closed right after.
++        let has_route = unsafe {
++            libc::connect(probe, (&raw const peer).cast(), address_length(peer.ss_family)) == 0
++                && libc::getsockname(probe, (&raw mut source).cast(), &raw mut length) == 0
++        };
++        // SAFETY: The probe is ours.
++        unsafe { libc::close(probe) };
++        if !has_route {
++            return true;
++        }
++        if same_address(&source, &local) {
++            return false;
++        }
++        interfaces.with_address(&source).as_ref() != Some(&interface_of_connection)
++    }
++
++    fn close_stranded_connections() {
++        let Some(interfaces) = Interfaces::new() else {
++            return;
++        };
++        let sockets: Vec<c_int> = sockets_of_curl().as_ref().map(|sockets| sockets.iter().copied().collect()).unwrap_or_default();
++        let mut closed = 0;
++        for fd in sockets {
++            if !is_stranded(fd, &interfaces) {
++                continue;
++            }
++            // libcurl owns the socket and closes it: shutting it down wakes whatever waits on it, and libcurl finds
++            // it at its end, as it does a cached connection it would reuse.
++            // SAFETY: Plain system call on a socket that is still tracked, so libcurl has not closed it.
++            unsafe { libc::shutdown(fd, libc::SHUT_RDWR) };
++            closed += 1;
++        }
++        if closed > 0 {
++            eprintln!("RequestServer: the network changed; closed {closed} stranded connection(s)");
++        }
++    }
++
++    /// Reads what the kernel has queued, and says whether it was anything.
++    fn drain(fd: &OwnedFd) {
++        use std::os::fd::AsRawFd;
++        let mut buffer = [0u8; 8192];
++        // SAFETY: Plain system call into a buffer of that size.
++        while unsafe { libc::recv(fd.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len(), 0) } > 0 {}
++    }
++
++    /// Has the thread's runtime watch the kernel's routing messages, and close the stranded connections after each
++    /// burst of them.
++    pub fn watch_for_network_changes() {
++        // SAFETY: Plain system call.
++        let raw = unsafe {
++            libc::socket(
++                libc::AF_NETLINK,
++                libc::SOCK_RAW | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
++                libc::NETLINK_ROUTE,
++            )
++        };
++        if raw < 0 {
++            eprintln!("RequestServer: cannot watch for network changes: {}", std::io::Error::last_os_error());
++            return;
++        }
++        // SAFETY: The socket was just made and nothing else owns it.
++        let fd = unsafe { OwnedFd::from_raw_fd(raw) };
++
++        // SAFETY: An all-zero netlink address is valid.
++        let mut address: libc::sockaddr_nl = unsafe { zeroed() };
++        address.nl_family = libc::AF_NETLINK as libc::sa_family_t;
++        // A VPN may change only the routing rules, as WireGuard's does, so those are listened to as well.
++        address.nl_groups = (libc::RTMGRP_LINK
++            | libc::RTMGRP_IPV4_IFADDR
++            | libc::RTMGRP_IPV6_IFADDR
++            | libc::RTMGRP_IPV4_ROUTE
++            | libc::RTMGRP_IPV6_ROUTE) as c_uint
++            | (1 << (RTNLGRP_IPV4_RULE - 1))
++            | (1 << (RTNLGRP_IPV6_RULE - 1));
++        use std::os::fd::AsRawFd;
++        // SAFETY: Plain system call with an address of that size.
++        if unsafe {
++            libc::bind(
++                fd.as_raw_fd(),
++                (&raw const address).cast(),
++                size_of::<libc::sockaddr_nl>() as libc::socklen_t,
++            )
++        } < 0
++        {
++            eprintln!("RequestServer: cannot watch for network changes: {}", std::io::Error::last_os_error());
++            return;
++        }
++        let Ok(watched) = AsyncFd::new(fd) else {
++            return;
++        };
++
++        tokio::task::spawn_local(async move {
++            loop {
++                let Ok(mut ready) = watched.readable().await else {
++                    return;
++                };
++                drain(watched.get_ref());
++                ready.clear_ready();
++                // Wait for the burst to end: each message that follows puts the look off again.
++                loop {
++                    tokio::select! {
++                        () = tokio::time::sleep(SETTLE_DELAY) => break,
++                        ready = watched.readable() => {
++                            let Ok(mut ready) = ready else { return };
++                            drain(watched.get_ref());
++                            ready.clear_ready();
++                        }
++                    }
++                }
++                close_stranded_connections();
++            }
++        });
++    }
 +}
 +
-+#else
-+
-+void watch_for_network_changes()
-+{
-+}
-+
-+#endif
-+
-+}
-diff --git a/Services/RequestServer/NetworkChange.h b/Services/RequestServer/NetworkChange.h
-new file mode 100644
-index 0000000000..acada4dce3
---- /dev/null
-+++ b/Services/RequestServer/NetworkChange.h
-@@ -0,0 +1,23 @@
-+/*
-+ * Copyright (c) 2026, the Iroise authors
-+ *
-+ * SPDX-License-Identifier: BSD-2-Clause
-+ */
-+
-+#pragma once
-+
-+#include <RequestServer/CURL.h>
-+
-+namespace RequestServer {
-+
-+// NB: A connection keeps the address and the way out that it was opened with. When the network changes under it, such
-+//     as when a VPN comes up or goes down, its packets go nowhere, and libcurl goes on reusing it for its host until the
-+//     kernel gives up on it, minutes later. Every socket libcurl opens is known here, so that a change of the network
-+//     can close the ones it stranded, and libcurl connects again (Iroise, patches/0023).
-+curl_socket_t open_socket_for_curl(void*, curlsocktype, curl_sockaddr*);
-+int close_socket_for_curl(void*, curl_socket_t);
-+
-+// Starts listening to the kernel for changes of addresses, links, routes and routing rules.
-+void watch_for_network_changes();
-+
-+}
-diff --git a/Services/RequestServer/Request.cpp b/Services/RequestServer/Request.cpp
-index f892034d24..e572fc1faa 100644
---- a/Services/RequestServer/Request.cpp
-+++ b/Services/RequestServer/Request.cpp
-@@ -27,6 +27,7 @@
- #include <RequestServer/Request.h>
- #include <RequestServer/Resolver.h>
- #include <RequestServer/ResourceSubstitutionMap.h>
-+#include <RequestServer/NetworkChange.h>
- #include <string.h>
++#[cfg(not(target_os = "linux"))]
++pub fn watch_for_network_changes() {}
+diff --git a/Services/RequestServer/Rust/src/server.rs b/Services/RequestServer/Rust/src/server.rs
+index 316791ae54..0e2096cf39 100644
+--- a/Services/RequestServer/Rust/src/server.rs
++++ b/Services/RequestServer/Rust/src/server.rs
+@@ -1512,6 +1512,8 @@ pub async fn run(control: Transport, options: Options) {
+         server.report_disk_cache_size_later();
+     }
  
- namespace RequestServer {
-@@ -1504,6 +1505,8 @@ void Request::handle_connect_state()
-     set_option(CURLOPT_PROTOCOLS_STR, "http,https");
-     set_option(CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
-     set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
-+    set_option(CURLOPT_OPENSOCKETFUNCTION, open_socket_for_curl);
-+    set_option(CURLOPT_CLOSESOCKETFUNCTION, close_socket_for_curl);
-     set_option(CURLOPT_CONNECT_ONLY, 1L);
-     set_option(CURLOPT_PROXY, m_proxy.has_value() ? m_proxy->to_curl_url().characters() : "");
- 
-@@ -1570,6 +1573,8 @@ void Request::handle_fetch_state()
-     set_option(CURLOPT_PROTOCOLS_STR, "http,https");
-     set_option(CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
-     set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
-+    set_option(CURLOPT_OPENSOCKETFUNCTION, open_socket_for_curl);
-+    set_option(CURLOPT_CLOSESOCKETFUNCTION, close_socket_for_curl);
- 
- #ifdef LIBCURL_WAKES_ALL_PENDING_TRANSFERS
-     // A burst of requests to a new origin would otherwise each open a connection, even if they could all multiplex over
-diff --git a/Services/RequestServer/WebSocketImplCurl.cpp b/Services/RequestServer/WebSocketImplCurl.cpp
-index 310f00cd57..54319fe99c 100644
---- a/Services/RequestServer/WebSocketImplCurl.cpp
-+++ b/Services/RequestServer/WebSocketImplCurl.cpp
-@@ -9,6 +9,7 @@
- #include <RequestServer/AIA.h>
- #include <RequestServer/CURL.h>
- #include <RequestServer/ConnectionFromClient.h>
-+#include <RequestServer/NetworkChange.h>
- #include <RequestServer/Request.h>
- #include <RequestServer/Resolver.h>
- #include <RequestServer/WebSocketImplCurl.h>
-@@ -82,6 +83,9 @@ void WebSocketImplCurl::connect(WebSocket::ConnectionInfo const& info)
-     set_option(CURLOPT_PORT, url.port_or_default());
-     set_option(CURLOPT_PROTOCOLS_STR, "ws,wss");
-     set_option(CURLOPT_CONNECTTIMEOUT, s_connect_timeout_seconds);
-+    // NB: Set directly: set_option() formats the value it is given, which a function is not (Iroise, patches/0023).
-+    curl_easy_setopt(m_easy_handle, CURLOPT_OPENSOCKETFUNCTION, open_socket_for_curl);
-+    curl_easy_setopt(m_easy_handle, CURLOPT_CLOSESOCKETFUNCTION, close_socket_for_curl);
-     set_option(CURLOPT_PROXY, m_proxy.has_value() ? m_proxy->to_curl_url().characters() : "");
- 
-     if (auto root_certs = info.root_certificates_path(); root_certs.has_value())
-diff --git a/Services/RequestServer/main.cpp b/Services/RequestServer/main.cpp
-index 1b5cab4058..b0dedbcbe1 100644
---- a/Services/RequestServer/main.cpp
-+++ b/Services/RequestServer/main.cpp
-@@ -26,6 +26,7 @@
- #include <RequestServer/ControlConnectionFromClient.h>
- #include <RequestServer/Resolver.h>
- #include <RequestServer/ResourceSubstitutionMap.h>
-+#include <RequestServer/NetworkChange.h>
- #include <RequestServer/Sandbox.h>
- 
- namespace RequestServer {
-@@ -133,6 +134,7 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
-         (void)FileSystem::remove(LexicalPath::join(cache_path, "alt-svc-cache.txt"sv).string(), FileSystem::RecursionMode::Disallowed);
- 
-     TRY(RequestServer::initialize_libcurl());
-+    RequestServer::watch_for_network_changes();
- 
-     if (!disable_sandbox) {
-         Optional<StringView> disk_cache_directory;
++    crate::network_change::watch_for_network_changes();
++
+     if server.options.stats_log.is_some() {
+         let weak_server = Rc::downgrade(&server);
+         tokio::task::spawn_local(async move {

@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp b/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
-index 6a616ae4e9..8088128749 100644
+index e47fb7f6c5..188be37f0d 100644
 --- a/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
 +++ b/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
-@@ -1941,6 +1941,15 @@ NonnullRefPtr<PendingResponse> http_network_or_cache_fetch(Infrastructure::Fetch
+@@ -1957,6 +1957,15 @@ NonnullRefPtr<PendingResponse> http_network_or_cache_fetch(Infrastructure::Fetch
  
          append_user_agent_client_hints_for_request(*http_request);
  
@@ -32,10 +32,10 @@ index 6b092e5615..c715ddf983 100644
      String user_agent_for(URL::Origin const& top_level_origin, URL::Origin const& origin) const { return site_compatibility->data.user_agent_for(top_level_origin, origin, user_agent); }
      bool exposes_experimental_interface(URL::Origin const& top_level_origin, URL::Origin const& origin, StringView name) const { return site_compatibility->data.exposes_experimental_interface(top_level_origin, origin, name); }
 diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
-index abf96a8f0b..dfff05551c 100644
+index 74b5e4d6a8..2830c3ea18 100644
 --- a/Services/WebContent/ConnectionFromClient.cpp
 +++ b/Services/WebContent/ConnectionFromClient.cpp
-@@ -3504,8 +3504,12 @@ void ConnectionFromClient::set_autoplay_settings(Web::PageId, Web::HTML::Autopla
+@@ -3463,8 +3463,12 @@ void ConnectionFromClient::set_autoplay_settings(Web::PageId, Web::HTML::Autopla
  
  void ConnectionFromClient::set_preferred_color_scheme(Web::PageId page_id, Web::CSS::PreferredColorScheme color_scheme)
  {
