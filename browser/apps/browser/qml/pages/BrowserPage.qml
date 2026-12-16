@@ -307,6 +307,62 @@ Page {
         }
     }
 
+    // For pages pushed on top of this one that lead back to it (ExtensionsPage).
+    readonly property bool isBrowserPage: true
+    function openInNewTab(url) { webView.load(url, "", true) }
+
+    // The popup of an extension's toolbar button, over the bottom of the page. A tap outside it closes it.
+    Item {
+        id: extensionPopup
+
+        property int view
+        property int askedHeight
+
+        anchors.fill: parent
+        visible: view !== 0
+        z: 2000
+
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+            opacity: 0.5
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: extensionPopup.view = 0
+        }
+        Loader {
+            id: extensionPopupLoader
+
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: Math.max(Theme.itemSizeHuge, Math.min(extensionPopup.askedHeight, parent.height * 0.75))
+            active: extensionPopup.view !== 0
+            sourceComponent: PopupView {
+                popupView: extensionPopup.view
+                page: webView.contentItem
+                onCloseRequested: extensionPopup.view = 0
+                onEngineCrashed: extensionPopup.view = 0
+            }
+        }
+        Connections {
+            target: Extensions
+            onPopupOpened: {
+                if (extensionPopup.view !== view) {
+                    extensionPopup.view = 0
+                    extensionPopup.askedHeight = height
+                    extensionPopup.view = view
+                } else {
+                    extensionPopup.askedHeight = height
+                }
+            }
+            onPopupClosed: {
+                if (extensionPopup.view === view)
+                    extensionPopup.view = 0
+            }
+        }
+    }
+
     // An extension asks the user before it is installed or given more, from whatever page is showing.
     Notice {
         id: extensionNotice

@@ -206,15 +206,27 @@ class Extensions(EngineTest):
         path = os.path.join(self.engine.directory, 'marker.xpi')
         manifest = {'manifest_version': 3, 'name': 'Marker', 'version': '1.0',
             'browser_specific_settings': {'gecko': {'id': 'marker@iroise.test'}},
-            'content_scripts': [{'matches': ['http://127.0.0.1/*'], 'js': ['mark.js']}]}
+            'content_scripts': [{'matches': ['http://127.0.0.1/*'], 'js': ['mark.js']}],
+            'permissions': ['tabs'], 'action': {'default_popup': 'popup.html'},
+            'options_ui': {'page': 'options.html', 'open_in_tab': True}}
         with zipfile.ZipFile(path, 'w') as package:
             package.writestr('manifest.json', json.dumps(manifest))
             package.writestr('mark.js', "document.documentElement.dataset.marked = 'yes';")
+            package.writestr('popup.html', '<!doctype html><script src="popup.js"></script><p>Popup</p>')
+            package.writestr('popup.js', 'browser.tabs.query({active: true, currentWindow: true})'
+                '.then(tabs => { document.title = "active " + tabs[0].url; });')
+            package.writestr('options.html', '<!doctype html><title>Marker options</title><p>Options</p>')
         return path
 
     def listed(self, predicate, timeout=30):
         message = self.engine.wait_for('EXTENSIONS', lambda message: predicate(json.loads(message.text)), timeout)
         return json.loads(message.text)
+
+    def install(self):
+        self.engine.send('EXTENSION_INSTALL', text=self.package(), view=0)
+        prompt = self.engine.wait_for('EXTENSION_PROMPT', timeout=30)
+        self.engine.send('EXTENSION_ANSWER', a=prompt.a, b=prompt.b, c=1, view=0)
+        return self.listed(lambda extensions: len(extensions) == 1 and extensions[0]['loaded'])[0]
 
     def marked(self):
         self.engine.load(self.server.url('one.html'))
@@ -240,6 +252,25 @@ class Extensions(EngineTest):
         self.listed(lambda extensions: not extensions)
         # NB: Upstream only marks it removed in a browser that does not own its profile (main.cpp).
         self.assertEqual(self.packages_kept(), [])
+
+    def test_the_toolbar_button_opens_a_popup_that_sees_the_tab(self):
+        installed = self.install()
+        self.assertTrue(installed['hasAction'])
+        url = self.server.url('one.html')
+        self.engine.load(url)
+        self.engine.send('EXTENSION_CLICK', text=installed['id'], view=0)
+        popup = self.engine.wait_for('EXTENSION_POPUP', lambda message: message.a == 1, timeout=30)
+        self.engine.wait_for('TITLE', lambda message: message.view == popup.view and message.text == 'active ' + url, timeout=30)
+        self.engine.send('DESTROY_VIEW', view=popup.view)
+        self.engine.wait_for('EXTENSION_POPUP', lambda message: message.a == 0 and message.view == popup.view)
+
+    def test_the_options_page_opens_in_a_tab(self):
+        installed = self.install()
+        self.assertTrue(installed['hasOptions'])
+        self.engine.load(self.server.url('one.html'))
+        self.engine.send('EXTENSION_OPTIONS', text=installed['id'], view=0)
+        tab = self.engine.wait_for('NEW_VIEW', timeout=30)
+        self.engine.wait_for('TITLE', lambda message: message.view == tab.view and message.text == 'Marker options', timeout=30)
 
     def test_a_declined_extension_is_not_installed(self):
         self.engine.send('EXTENSION_INSTALL', text=self.package(), view=0)

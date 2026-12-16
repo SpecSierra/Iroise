@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.1+
  */
 
+#include "ExtensionModel.h"
 #include "WebContainer.h"
 
 #include "LadybirdEngine.h"
@@ -63,6 +64,14 @@ WebContainer::WebContainer(QQuickItem *parent)
         if (!m_tabModel || !m_tabModel->newTab(QString(), tabId(), false, false))
             LadybirdEngine::instance()->removeView(view);
         m_viewForNextPage = 0;
+    });
+    connect(ExtensionModel::instance(), &ExtensionModel::activateRequested, this, [this](int view) {
+        for (WebPage *page : m_pages) {
+            if (page && page->engineView() == static_cast<quint32>(view)) {
+                activateTab(page->tabId());
+                return;
+            }
+        }
     });
 
     setAcceptedMouseButtons(Qt::AllButtons);

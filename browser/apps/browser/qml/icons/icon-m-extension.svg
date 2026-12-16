@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Atlantic Browser — "extension" glyph, drawn to the Sailfish icon-m convention.
+  Iroise (from Atlantic) — "extension" glyph, drawn to the Sailfish icon-m convention.
 
   There is no icon-m-extension in sailfish-default, so this one is ours. It is
   measured against the shipped theme icons rather than guessed: on the 112x112

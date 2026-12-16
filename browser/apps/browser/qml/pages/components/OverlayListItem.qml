@@ -33,6 +33,9 @@ BackgroundItem {
 
         Icon {
             id: icon
+            // Our own glyphs are SVGs, which would otherwise rasterise at their intrinsic size.
+            sourceSize.width: Theme.iconSizeMedium
+            sourceSize.height: Theme.iconSizeMedium
 
             anchors {
                 centerIn: parent

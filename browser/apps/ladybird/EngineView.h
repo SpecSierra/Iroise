@@ -57,6 +57,8 @@ public:
 
     // Called before the item gets a size: show the view the engine opened for a page (LB_EMBED_NEW_VIEW).
     void adoptEngineView(quint32 view) { m_adoptedView = view; }
+    // The number the engine knows this view by, 0 before there is one.
+    quint32 engineView() const { return m_view ? m_view : m_adoptedView; }
     Q_INVOKABLE void setDeviceScaleFactor(qreal scale);
     qreal deviceScaleFactor() const { return m_deviceScaleFactor; }
 

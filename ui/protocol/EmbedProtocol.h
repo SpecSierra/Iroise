@@ -71,6 +71,8 @@ enum lb_embed_message_type {
     LB_EMBED_EXTENSION_SET_ENABLED = 38, /* a = 1 to enable; text = the extension's id */
     LB_EMBED_EXTENSION_REMOVE = 39,      /* text = the extension's id */
     LB_EMBED_EXTENSION_ANSWER = 40,      /* a = the prompt's id, b = lb_embed_extension_prompt, c = 1 to accept */
+    LB_EMBED_EXTENSION_CLICK = 41,       /* text = the extension's id: its toolbar button, in the tab last shown */
+    LB_EMBED_EXTENSION_OPTIONS = 42,     /* text = the extension's id: its options page, in a tab */
     /* Back to messages for one view. */
     LB_EMBED_RUN_SCRIPT = 17, /* text = a JavaScript expression, run in the page. If its value is a string, the
                                  string comes back in LB_EMBED_SCRIPT_RESULT; the app puts what it needs to tell
@@ -137,11 +139,15 @@ enum lb_embed_message_type {
                                          let have their location. */
     LB_EMBED_GEOLOCATION_STOP = 119,  /* a = the request id that is no longer wanted */
     LB_EMBED_EXTENSIONS = 126,        /* text = JSON array of the installed extensions: {"id", "name", "version",
-                                         "enabled", "loaded", "permissions": [lines]} */
+                                         "enabled", "loaded", "hasAction", "hasOptions", "permissions": [lines]} */
     LB_EMBED_EXTENSION_PROMPT = 127,  /* a = the prompt's id, b = lb_embed_extension_prompt; text = JSON {"title",
                                          "version", "intro", "groups": [{"heading", "lines"}], "notice"}. Answered
                                          with LB_EMBED_EXTENSION_ANSWER. */
     LB_EMBED_EXTENSION_NOTICE = 128,  /* text = JSON {"title", "text"}: what became of a change, or why it failed */
+    LB_EMBED_EXTENSION_POPUP = 129,   /* for the popup's own view, which the engine opened: a = 1 to show it, or
+                                         0 when it closed; b = the height its page asks for (device pixels). The
+                                         app claims the view, sizes it, and destroys it to close the popup. */
+    LB_EMBED_ACTIVATE_VIEW = 130,     /* an extension asks for this view's tab to be the one shown */
 };
 
 enum lb_embed_extension_prompt {

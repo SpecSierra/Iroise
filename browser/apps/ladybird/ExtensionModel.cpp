@@ -48,6 +48,10 @@ QVariant ExtensionModel::data(const QModelIndex& index, int role) const
             lines.append(line.toString());
         return lines.join(QLatin1Char('\n'));
     }
+    case HasActionRole:
+        return extension.value(QStringLiteral("hasAction")).toBool();
+    case HasOptionsRole:
+        return extension.value(QStringLiteral("hasOptions")).toBool();
     }
     return QVariant();
 }
@@ -60,7 +64,18 @@ QHash<int, QByteArray> ExtensionModel::roleNames() const
         { VersionRole, "version" },
         { EnabledRole, "extensionEnabled" },
         { PermissionsRole, "permissions" },
+        { HasActionRole, "hasAction" },
+        { HasOptionsRole, "hasOptions" },
     };
+}
+
+bool ExtensionModel::contains(const QString& extensionId) const
+{
+    for (const QJsonValue& extension : m_extensions) {
+        if (extension.toObject().value(QStringLiteral("id")).toString() == extensionId)
+            return true;
+    }
+    return false;
 }
 
 void ExtensionModel::refresh()
@@ -88,6 +103,16 @@ void ExtensionModel::answer(int promptId, int kind, bool accept)
     LadybirdEngine::instance()->send(0, LB_EMBED_EXTENSION_ANSWER, promptId, kind, accept ? 1 : 0);
 }
 
+void ExtensionModel::click(const QString& extensionId)
+{
+    LadybirdEngine::instance()->send(0, LB_EMBED_EXTENSION_CLICK, 0, 0, 0, 0, 0, extensionId.toUtf8());
+}
+
+void ExtensionModel::openOptions(const QString& extensionId)
+{
+    LadybirdEngine::instance()->send(0, LB_EMBED_EXTENSION_OPTIONS, 0, 0, 0, 0, 0, extensionId.toUtf8());
+}
+
 void ExtensionModel::report(const lb_embed_header& header, const QByteArray& json)
 {
     const QJsonDocument document = QJsonDocument::fromJson(json);
@@ -103,6 +128,15 @@ void ExtensionModel::report(const lb_embed_header& header, const QByteArray& jso
     case LB_EMBED_EXTENSION_NOTICE:
         emit notice(document.object().value(QStringLiteral("title")).toString(),
             document.object().value(QStringLiteral("text")).toString());
+        break;
+    case LB_EMBED_EXTENSION_POPUP:
+        if (header.a)
+            emit popupOpened(static_cast<int>(header.view), header.b);
+        else
+            emit popupClosed(static_cast<int>(header.view));
+        break;
+    case LB_EMBED_ACTIVATE_VIEW:
+        emit activateRequested(static_cast<int>(header.view));
         break;
     default:
         break;

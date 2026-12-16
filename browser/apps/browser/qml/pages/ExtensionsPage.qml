@@ -10,7 +10,14 @@ import Sailfish.Pickers 1.0
 import harbour.iroise 1.0
 
 Page {
+    id: page
+
     Component.onCompleted: Extensions.refresh()
+
+    // Popups and options pages show on the browser page, so going there is part of the action.
+    function returnToBrowser() {
+        pageStack.pop(pageStack.find(function(candidate) { return candidate.isBrowserPage === true }))
+    }
 
     SilicaListView {
         id: list
@@ -29,13 +36,19 @@ Page {
                 text: qsTrId("iroise-me-install_extension")
                 onClicked: pageStack.push(filePicker)
             }
+            // Nearest the content: searching addons.mozilla.org is the common way in.
+            MenuItem {
+                //% "Get extensions"
+                text: qsTrId("iroise-me-get_extensions")
+                onClicked: pageStack.push("ExtensionStorePage.qml")
+            }
         }
 
         ViewPlaceholder {
             enabled: list.count === 0
             //% "No extensions installed"
             text: qsTrId("iroise-la-no_extensions")
-            //% "Pull down to install an .xpi or .zip file"
+            //% "Pull down to get extensions, or to install an .xpi or .zip file"
             hintText: qsTrId("iroise-la-no_extensions_hint")
         }
 
@@ -48,9 +61,32 @@ Page {
                 Extensions.setExtensionEnabled(model.extensionId, !model.extensionEnabled)
             }
 
-            onClicked: toggle()
+            function open() {
+                var id = model.extensionId
+                page.returnToBrowser()
+                Extensions.click(id)
+            }
+
+            // A tap is the extension's toolbar button; without one, it opens the menu.
+            onClicked: model.hasAction ? open() : openMenu()
 
             menu: ContextMenu {
+                MenuItem {
+                    //% "Open"
+                    text: qsTrId("iroise-me-open_extension")
+                    visible: model.hasAction
+                    onClicked: item.open()
+                }
+                MenuItem {
+                    //% "Options"
+                    text: qsTrId("iroise-me-extension_options")
+                    visible: model.hasOptions
+                    onClicked: {
+                        var id = model.extensionId
+                        page.returnToBrowser()
+                        Extensions.openOptions(id)
+                    }
+                }
                 MenuItem {
                     text: model.extensionEnabled
                           //% "Disable"

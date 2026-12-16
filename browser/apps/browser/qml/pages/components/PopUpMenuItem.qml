@@ -230,6 +230,16 @@ Item {
                 height: Theme.itemSizeSmall
                 iconWidth: root.iconWidth
                 horizontalOffset: root.horizontalOffset
+                //% "Extensions"
+                text: qsTrId("iroise-la-extensions")
+                iconSource: Qt.resolvedUrl("../../icons/icon-m-extension.svg")
+                onClicked: pageStack.push(Qt.resolvedUrl("../ExtensionsPage.qml"))
+            }
+
+            OverlayListItem {
+                height: Theme.itemSizeSmall
+                iconWidth: root.iconWidth
+                horizontalOffset: root.horizontalOffset
                 //% "Settings"
                 text: qsTrId("sailfish_browser-la-setting")
                 iconSource: "image://theme/icon-m-setting"

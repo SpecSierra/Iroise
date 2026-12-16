@@ -15,6 +15,7 @@
 #include "declarativewebutils.h"
 #include "DownloadModel.h"
 #include "ExtensionModel.h"
+#include "ExtensionStore.h"
 #include "settingmanager.h"
 
 #include <QDir>
@@ -45,6 +46,7 @@ Browser::Browser(QQuickView *view, const QString &dataPath, QObject *parent)
     d->view->rootContext()->setContextProperty("Settings", SettingManager::instance());
     d->view->rootContext()->setContextProperty("Downloads", DownloadModel::instance());
     d->view->rootContext()->setContextProperty("Extensions", ExtensionModel::instance());
+    d->view->rootContext()->setContextProperty("ExtensionStore", ExtensionStore::instance());
 
     const QString mainQml = QStringLiteral("browser.qml");
 

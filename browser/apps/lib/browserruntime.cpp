@@ -25,6 +25,7 @@
 #include "declarativewebutils.h"
 #include "settingmanager.h"
 #include "DownloadModel.h"
+#include "PopupView.h"
 
 #include <QGuiApplication>
 #include "LadybirdEngine.h"
@@ -105,6 +106,7 @@ static void registerBrowserQmlTypes()
     qmlRegisterUncreatableType<DownloadModel>(uri, 1, 0, "DownloadModel", "");
     qmlRegisterType<WebContainer>(uri, 1, 0, "WebContainer");
     qmlRegisterType<WebPage>(uri, 1, 0, "WebPage");
+    qmlRegisterType<PopupView>(uri, 1, 0, "PopupView");
     qmlRegisterType<DesktopBookmarkWriter>(uri, 1, 0, "DesktopBookmarkWriter");
     qmlRegisterType<DataFetcher>(uri, 1, 0, "DataFetcher");
     qmlRegisterType<InputRegion>(uri, 1, 0, "InputRegion");

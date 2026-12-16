@@ -12,6 +12,7 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/LexicalPath.h>
+#include <AK/QuickSort.h>
 #include <AK/StringBuilder.h>
 #include <AK/Time.h>
 #include <LibCore/ElapsedTimer.h>
@@ -38,7 +39,11 @@
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/Extension.h>
+#include <LibWebView/ExtensionActions.h>
+#include <LibWebView/ExtensionPopup.h>
 #include <LibWebView/ExtensionRegistry.h>
+#include <LibWebView/ExtensionTabs.h>
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/HeadlessWebView.h>
@@ -84,6 +89,8 @@ public:
     Function<void(WebView::ExtensionPermissionPrompt const&)> on_extension_permission_prompt;
     Function<void(String const& title, String const& text)> on_extension_notice;
     Function<void()> on_extensions_change;
+    Function<OwnPtr<WebView::ExtensionPopup>(WebView::ViewImplementation& owner_view, String extension_id)> on_create_extension_popup;
+    Function<Optional<WebView::ViewImplementation&>(Web::HTML::ActivateTab, WebView::IsPrivate)> on_open_tab;
 
 private:
     Application() = default;
@@ -97,6 +104,21 @@ private:
     // A new profile starts on the phone's language rather than English.
     virtual Vector<String> platform_preferred_languages() const override { return phone_languages(); }
 
+    // NB: The app has the tabs, which it reports to extensions as one window (EmbeddedViews::report_window).
+    virtual bool ui_places_tabs_in_windows() const override { return true; }
+    virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id) override
+    {
+        if (!on_create_extension_popup)
+            return {};
+        return on_create_extension_popup(owner_view, move(extension_id));
+    }
+    virtual Optional<WebView::ViewImplementation&> open_blank_new_tab(Web::HTML::ActivateTab activate, WebView::ViewImplementation const* source, MayBePrivate may_be_private) const override
+    {
+        if (!on_open_tab)
+            return {};
+        auto is_private = may_be_private == MayBePrivate::Yes && source ? source->is_private() : WebView::IsPrivate::No;
+        return on_open_tab(activate, is_private);
+    }
     virtual void extensions_did_change() override
     {
         if (on_extensions_change)
@@ -140,6 +162,19 @@ public:
     {
         auto view = adopt_own(*new PresentedWebView(move(theme), size, device_pixel_ratio, is_private));
         MUST(view->initialize_tab(Web::HTML::VisibilityState::Visible, traversable));
+        view->handle_resize();
+        view->set_has_system_focus(true);
+        return view;
+    }
+
+    // A view for the popup of an extension's toolbar button, which is part of the owner's tab rather than a tab.
+    static NonnullOwnPtr<PresentedWebView> create_popup(Core::AnonymousBuffer theme, Gfx::IntSize size, double device_pixel_ratio, WebView::ViewImplementation& owner_view)
+    {
+        auto view = adopt_own(*new PresentedWebView(move(theme), size, device_pixel_ratio, WebView::IsPrivate::No));
+        // NB: Both before the first page is prepared.
+        view->m_is_extension_popup = true;
+        view->set_owner_view(owner_view);
+        MUST(view->initialize_tab(Web::HTML::VisibilityState::Visible));
         view->handle_resize();
         view->set_has_system_focus(true);
         return view;
@@ -605,6 +640,31 @@ private:
 };
 
 // A Silica app shows our frames and sends us input over a socket. It has one view per tab.
+class AppExtensionPopup final : public WebView::ExtensionPopup {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    AppExtensionPopup(u64 owner_view_id, String extension_id, NonnullOwnPtr<PresentedWebView> view,
+        Function<void(Gfx::IntSize)> on_size, Function<void()> on_gone)
+        : ExtensionPopup(owner_view_id, move(extension_id))
+        , m_view(move(view))
+        , m_on_size(move(on_size))
+        , m_on_gone(move(on_gone))
+    {
+        attach_to_view();
+    }
+    virtual ~AppExtensionPopup() override { m_on_gone(); }
+
+    virtual WebView::ViewImplementation& view() override { return *m_view; }
+
+private:
+    virtual void did_resize(Gfx::IntSize size) override { m_on_size(size); }
+
+    NonnullOwnPtr<PresentedWebView> m_view;
+    Function<void(Gfx::IntSize)> m_on_size;
+    Function<void()> m_on_gone;
+};
+
 class EmbeddedViews final : private WebView::FileDownloaderObserver {
 public:
     explicit EmbeddedViews(EmbeddedHost& host, Core::AnonymousBuffer theme)
@@ -614,6 +674,20 @@ public:
         m_host.on_message = [this](lb_embed_header const& header, StringView text) { handle(header, text); };
         apply_user_scripts();
         connect_extensions();
+    }
+
+    ~EmbeddedViews()
+    {
+        // NB: The application outlives us; nothing of its may call back into what is going away.
+        WebView::Application::the().close_all_extension_popups();
+        WebView::ExtensionTabs::set_ui_window_request_handler({});
+        auto& application = static_cast<Application&>(WebView::Application::the());
+        application.on_extensions_change = {};
+        application.on_extension_notice = {};
+        application.on_extension_install_prompt = {};
+        application.on_extension_permission_prompt = {};
+        application.on_create_extension_popup = {};
+        application.on_open_tab = {};
     }
 
 private:
@@ -687,13 +761,41 @@ private:
             warnln("iroise: installed extensions: {}", warning);
 
         application.on_extensions_change = [this] { send_extensions(); };
-        application.on_extension_notice = [this](String const& title, String const& text) {
-            JsonObject notice;
-            notice.set("title"sv, title);
-            notice.set("text"sv, text);
-            auto serialized = notice.serialized();
-            m_host.send_text(0, LB_EMBED_EXTENSION_NOTICE, serialized.bytes_as_string_view());
+        application.on_extension_notice = [this](String const& title, String const& text) { send_extension_notice(title, text); };
+        application.on_create_extension_popup = [this](WebView::ViewImplementation& owner_view, String extension_id) {
+            return create_popup(owner_view, move(extension_id));
         };
+        application.on_open_tab = [this](Web::HTML::ActivateTab activate, WebView::IsPrivate is_private) -> Optional<WebView::ViewImplementation&> {
+            // NB: The new tab is laid out like the one on screen; the app sends its own size once it has it.
+            Gfx::IntSize size { 1080, 2000 };
+            double device_pixel_ratio = 2.5;
+            if (auto current = m_views.get(m_current_view); current.has_value()) {
+                size = (*current)->size();
+                device_pixel_ratio = (*current)->device_pixel_ratio();
+            }
+            auto id = m_next_engine_view++;
+            auto& view = add_view(id, PresentedWebView::create(m_theme, size, device_pixel_ratio, is_private));
+            m_host.send_numbers(id, LB_EMBED_NEW_VIEW, activate == Web::HTML::ActivateTab::Yes);
+            return view;
+        };
+        // What extensions ask of the tabs. The app has one window, so little of it can be done.
+        WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request) {
+            Optional<String> error = "Not supported by this browser"_string;
+            if (request.kind == WebView::WindowRequest::Kind::ActivateTab && request.view_id.has_value()) {
+                for (auto const& [id, view] : m_views) {
+                    if (view->view_id() != *request.view_id)
+                        continue;
+                    m_current_view = id;
+                    m_host.send_numbers(id, LB_EMBED_ACTIVATE_VIEW, 0);
+                    error = {};
+                }
+            }
+            // NB: Answered after the window that changed was reported, and not from within the request.
+            Core::deferred_invoke([this, id = request.id, error = move(error)] {
+                report_window();
+                WebView::ExtensionTabs::window_request_done(id, error, {});
+            });
+        });
         application.on_extension_install_prompt = [this](WebView::ExtensionInstallPrompt const& prompt) {
             auto groups = prompt.groups;
             groups.extend(prompt.kept_groups);
@@ -710,6 +812,77 @@ private:
             question.set("intro"sv, prompt.intro);
             send_extension_prompt(prompt.request_id, LB_EMBED_EXTENSION_PROMPT_PERMISSION, move(question), prompt.groups);
         };
+    }
+
+    void send_extension_notice(String const& title, String const& text)
+    {
+        JsonObject notice;
+        notice.set("title"sv, title);
+        notice.set("text"sv, text);
+        auto serialized = notice.serialized();
+        m_host.send_text(0, LB_EMBED_EXTENSION_NOTICE, serialized.bytes_as_string_view());
+    }
+
+    // Extensions see a view as a tab only once a window holds it: the app's tabs make up one window. Tabs the app has
+    // let go of (WebContainer's discarding) are not in it.
+    void report_window()
+    {
+        Vector<u32> ids;
+        for (auto const& [id, view] : m_views) {
+            if (view->is_private() == WebView::IsPrivate::No)
+                ids.append(id);
+        }
+        // NB: Numbers are given out in the order the tabs were opened; the app's own order is not known here.
+        quick_sort(ids);
+
+        WebView::WindowReport report;
+        report.window_key = 1;
+        report.is_focused = true;
+        for (auto id : ids) {
+            auto& view = **m_views.get(id);
+            if (id == m_current_view) {
+                report.current_index = report.view_ids.size();
+                report.bounds = { {}, view.size() };
+            }
+            report.view_ids.append(view.view_id());
+        }
+        (void)WebView::ExtensionTabs::window_did_report(report);
+    }
+
+    OwnPtr<WebView::ExtensionPopup> create_popup(WebView::ViewImplementation& owner_view, String extension_id)
+    {
+        auto id = m_next_engine_view++;
+        auto dpr = owner_view.device_pixel_ratio();
+        auto width = static_cast<PresentedWebView&>(owner_view).size().width();
+        auto height = static_cast<int>(300 * dpr);
+        auto view = PresentedWebView::create_popup(m_theme, { width, height }, dpr, owner_view);
+        connect_view(id, *view);
+        m_popup_views.set(id, view.ptr());
+        m_popup_owners.set(id, owner_view.view_id());
+        m_host.send_numbers(id, LB_EMBED_EXTENSION_POPUP, 1, height);
+        return make<AppExtensionPopup>(
+            owner_view.view_id(), move(extension_id), move(view),
+            [this, id, dpr](Gfx::IntSize size) {
+                // NB: CSS pixels, of the page's asking; the app caps it to the screen.
+                m_host.send_numbers(id, LB_EMBED_EXTENSION_POPUP, 1, static_cast<int>(size.height() * dpr));
+            },
+            [this, id] {
+                m_popup_views.remove(id);
+                m_popup_owners.remove(id);
+                m_select_requests.remove(id);
+                m_host.send_numbers(id, LB_EMBED_EXTENSION_POPUP, 0);
+            });
+    }
+
+    // Closes the popup that is this view, or that is part of this view's tab.
+    void close_popup_of(u32 id)
+    {
+        if (auto owner = m_popup_owners.get(id); owner.has_value()) {
+            WebView::Application::the().close_extension_popup(*owner);
+            return;
+        }
+        if (auto view = m_views.get(id); view.has_value())
+            WebView::Application::the().close_extension_popup((*view)->view_id());
     }
 
     void send_extension_prompt(u64 request_id, lb_embed_extension_prompt kind, JsonObject question, Vector<WebView::ExtensionPermissionGroup> const& groups)
@@ -747,6 +920,9 @@ private:
                 }
             }
             entry.set("permissions"sv, move(permissions));
+            auto loaded = extension.is_loaded ? registry.find_by_id(extension.id) : RefPtr<WebView::Extension> {};
+            entry.set("hasAction"sv, loaded && loaded->action_namespace().has_value());
+            entry.set("hasOptions"sv, loaded && loaded->options_url().has_value());
             list.must_append(move(entry));
         }
         auto serialized = list.serialized();
@@ -779,7 +955,20 @@ private:
 
     PresentedWebView& add_view(u32 id, NonnullOwnPtr<PresentedWebView> view)
     {
-        auto* raw_view = view.ptr();
+        connect_view(id, *view);
+        auto& added = *view;
+        m_views.set(id, move(view));
+        // NB: Later, as a page opening a window has yet to hear the new view's handle.
+        Core::deferred_invoke([this] { report_window(); });
+        return added;
+    }
+
+    void connect_view(u32 id, PresentedWebView& view_reference)
+    {
+        auto* view = &view_reference;
+        auto* raw_view = view;
+        view->on_activate_tab = [this, id] { m_host.send_numbers(id, LB_EMBED_ACTIVATE_VIEW, 0); };
+        view->on_activate_tab_and_window = [this, id] { m_host.send_numbers(id, LB_EMBED_ACTIVATE_VIEW, 0); };
 
         // A page opening a window gets a view of its own, which the app shows as a new tab.
         view->on_new_web_view = [this, raw_view](Web::HTML::ActivateTab activate, Web::HTML::WebViewHints, WebView::CanonicalTraversable& traversable) -> String {
@@ -957,9 +1146,6 @@ private:
         view->on_history_change = [this, id](bool can_go_back, bool can_go_forward) {
             m_host.send_flags(id, LB_EMBED_HISTORY, can_go_back, can_go_forward);
         };
-
-        m_views.set(id, move(view));
-        return *raw_view;
     }
 
     void ask_permission(u32 view, String const& name, URL::Origin const& origin, Function<void(bool)> on_decided)
@@ -1432,6 +1618,17 @@ private:
             send_extensions();
             return;
         }
+        if (header.type == LB_EMBED_EXTENSION_CLICK || header.type == LB_EMBED_EXTENSION_OPTIONS) {
+            auto tab = m_views.get(m_current_view);
+            if (!tab.has_value())
+                return;
+            auto result = header.type == LB_EMBED_EXTENSION_CLICK
+                ? WebView::ExtensionActions::click(**tab, text)
+                : WebView::ExtensionActions::open_options_page(**tab, text);
+            if (result.is_error())
+                send_extension_notice("Couldn’t open the extension"_string, result.error());
+            return;
+        }
         if (header.type == LB_EMBED_DOWNLOAD_START) {
             start_download(text, header.a ? WebView::IsPrivate::Yes : WebView::IsPrivate::No);
             return;
@@ -1477,17 +1674,26 @@ private:
             create_view(header.view, { header.a, header.b }, max(header.scale, 1.0), header.c ? WebView::IsPrivate::Yes : WebView::IsPrivate::No);
             return;
         }
-        auto found = m_views.get(header.view);
-        if (!found.has_value())
+        PresentedWebView* found = nullptr;
+        if (auto tab = m_views.get(header.view); tab.has_value())
+            found = tab->ptr();
+        else if (auto popup = m_popup_views.get(header.view); popup.has_value())
+            found = *popup;
+        if (!found)
             return;
-        auto& view = **found;
+        auto& view = *found;
 
         switch (header.type) {
         case LB_EMBED_DESTROY_VIEW:
             // NB: Questions it still had will not be answered; their pages go with it.
             m_permission_answers.remove_all_matching([&](auto, auto const& question) { return question.view == header.view; });
+            close_popup_of(header.view);
+            // NB: A popup's view is gone with its popup by now.
+            if (!m_views.contains(header.view))
+                break;
             m_views.remove(header.view);
             m_select_requests.remove(header.view);
+            report_window();
             break;
         case LB_EMBED_LOAD:
             if (auto url = WebView::sanitize_url(text); url.has_value()) {
@@ -1540,6 +1746,12 @@ private:
         case LB_EMBED_SET_VISIBLE:
             view.set_system_visibility_state(header.a ? Web::HTML::VisibilityState::Visible : Web::HTML::VisibilityState::Hidden);
             view.set_has_system_focus(header.a != 0);
+            if (header.a && m_views.contains(header.view) && header.view != m_current_view) {
+                // NB: A popup belongs to the tab it was opened on.
+                close_popup_of(m_current_view);
+                m_current_view = header.view;
+                report_window();
+            }
             break;
         case LB_EMBED_RUN_SCRIPT:
             view.js_console_input(String::from_utf8_with_replacement_character(text));
@@ -1648,6 +1860,11 @@ private:
     HashMap<u32, NonnullOwnPtr<PresentedWebView>> m_views;
     // The select menu each view's page last asked for, which the app's answer is for.
     HashMap<u32, u64> m_select_requests;
+    // The popups of extensions' toolbar buttons, which the popups own, and the view ids of the tabs they are part of.
+    HashMap<u32, PresentedWebView*> m_popup_views;
+    HashMap<u32, u64> m_popup_owners;
+    // The view of the tab the app last showed.
+    u32 m_current_view { 0 };
     bool m_block_ads { false };
     bool m_block_cookie_banners { false };
     // The per-site exceptions the app sends (LB_EMBED_SET_BLOCKER_FILTERS).

@@ -393,6 +393,15 @@ void LadybirdEngine::receive()
                 || header.type == LB_EMBED_EXTENSION_NOTICE) {
                 size_t textLength = qMin(static_cast<size_t>(header.text_length), static_cast<size_t>(length) - sizeof(lb_embed_header));
                 ExtensionModel::instance()->report(header, QByteArray(buffer.text, static_cast<int>(textLength)));
+            } else if (header.type == LB_EMBED_EXTENSION_POPUP || header.type == LB_EMBED_ACTIVATE_VIEW) {
+                // NB: The popup's view is the engine's own, kept for the item that claims it.
+                if (header.type == LB_EMBED_EXTENSION_POPUP && header.view >= LB_EMBED_FIRST_ENGINE_VIEW) {
+                    if (header.a && !m_views.contains(header.view) && !m_unclaimedViews.contains(header.view))
+                        m_unclaimedViews.insert(header.view, {});
+                    else if (!header.a)
+                        m_unclaimedViews.remove(header.view);
+                }
+                ExtensionModel::instance()->report(header, QByteArray());
             } else if (header.type == LB_EMBED_GEOLOCATION_START) {
                 LadybirdGeolocation::instance()->start(header.a, header.b != 0);
             } else if (header.type == LB_EMBED_GEOLOCATION_STOP) {
