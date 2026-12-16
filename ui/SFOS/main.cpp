@@ -39,8 +39,10 @@
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ContextMenuRequest.h>
 #include <LibWebView/Extension.h>
 #include <LibWebView/ExtensionActions.h>
+#include <LibWebView/ExtensionMenus.h>
 #include <LibWebView/ExtensionPopup.h>
 #include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/ExtensionTabs.h>
@@ -181,6 +183,22 @@ public:
     }
 
     Function<void(Gfx::LinuxDmaBufHandle const&, Gfx::IntSize painted_size)> on_present;
+    Function<void(Vector<WebView::ExtensionMenu> const&)> on_extension_menu;
+
+    // Asks the page for its context menu there, as a right click does; what extensions add to it comes back through
+    // on_extension_menu. A page that keeps its context menu for itself keeps theirs too.
+    void request_extension_menu(Gfx::IntPoint position)
+    {
+        m_expects_context_menu = true;
+        for (auto type : { Web::MouseEvent::Type::MouseMove, Web::MouseEvent::Type::MouseDown, Web::MouseEvent::Type::MouseUp })
+            send_mouse_event(type, position, Web::UIEvents::MouseButton::Secondary);
+    }
+
+    virtual void did_request_context_menu(WebView::ContextMenuRequest request) override
+    {
+        if (exchange(m_expects_context_menu, false) && on_extension_menu)
+            on_extension_menu(request.extension_menus);
+    }
 
     void resize(Gfx::IntSize size, double device_pixel_ratio)
     {
@@ -458,7 +476,7 @@ private:
         enqueue_input_event(move(event));
     }
 
-    void send_mouse_event(Web::MouseEvent::Type type, Gfx::IntPoint position)
+    void send_mouse_event(Web::MouseEvent::Type type, Gfx::IntPoint position, Web::UIEvents::MouseButton button = Web::UIEvents::MouseButton::Primary)
     {
         auto is_button_event = type == Web::MouseEvent::Type::MouseDown || type == Web::MouseEvent::Type::MouseUp;
         Web::MouseEvent event {};
@@ -466,11 +484,11 @@ private:
         event.position = position.to_type<Web::DevicePixels>();
         event.screen_position = position.to_type<Web::DevicePixels>();
         if (is_button_event) {
-            event.button = Web::UIEvents::MouseButton::Primary;
+            event.button = button;
             event.click_count = 1;
         }
         if (type == Web::MouseEvent::Type::MouseDown || (type == Web::MouseEvent::Type::MouseMove && m_mouse_held))
-            event.buttons = Web::UIEvents::MouseButton::Primary;
+            event.buttons = button;
         enqueue_input_event(move(event));
     }
 
@@ -501,6 +519,7 @@ private:
     // This touch is passed on as a mouse with its button held (see handle_touch).
     bool m_touch_is_mouse { false };
     bool m_mouse_held { false };
+    bool m_expects_context_menu { false };
 
     void enter_idle_frame_rate()
     {
@@ -814,6 +833,45 @@ private:
         };
     }
 
+    // One flat list: an item with items below it is no action of its own, and names them.
+    void send_extension_menu(u32 id, Vector<WebView::ExtensionMenu> const& menus)
+    {
+        JsonArray list;
+        for (auto const& menu : menus) {
+            HashMap<u64, WebView::ExtensionMenuItem const*> items;
+            HashTable<u64> parents;
+            for (auto const& item : menu.items) {
+                items.set(item.id, &item);
+                if (item.parent_id.has_value())
+                    parents.set(*item.parent_id);
+            }
+            for (auto const& item : menu.items) {
+                if (item.type == "separator"sv || parents.contains(item.id))
+                    continue;
+                auto title = item.title;
+                for (auto parent = item.parent_id; parent.has_value();) {
+                    auto found = items.get(*parent);
+                    if (!found.has_value())
+                        break;
+                    title = MUST(String::formatted("{} › {}", (*found)->title, title));
+                    parent = (*found)->parent_id;
+                }
+                if (item.checked)
+                    title = MUST(String::formatted("✓ {}", title));
+                JsonObject entry;
+                entry.set("id"sv, String::number(item.id));
+                entry.set("title"sv, title);
+                entry.set("extension"sv, menu.extension_name);
+                entry.set("enabled"sv, item.enabled);
+                list.must_append(move(entry));
+            }
+        }
+        if (list.is_empty())
+            return;
+        auto serialized = list.serialized();
+        m_host.send_text(id, LB_EMBED_CONTEXT_MENU_ITEMS, serialized.bytes_as_string_view());
+    }
+
     void send_extension_notice(String const& title, String const& text)
     {
         JsonObject notice;
@@ -978,6 +1036,7 @@ private:
             return child.handle();
         };
         view->on_close = [this, id] { m_host.send_numbers(id, LB_EMBED_CLOSE_VIEW, 0); };
+        view->on_extension_menu = [this, id](Vector<WebView::ExtensionMenu> const& menus) { send_extension_menu(id, menus); };
 
         view->on_present = [this, id](Gfx::LinuxDmaBufHandle const& dmabuf, Gfx::IntSize painted_size) {
             m_host.send_frame(id, dmabuf, painted_size);
@@ -1676,7 +1735,7 @@ private:
         }
         PresentedWebView* found = nullptr;
         if (auto tab = m_views.get(header.view); tab.has_value())
-            found = tab->ptr();
+            found = *tab;
         else if (auto popup = m_popup_views.get(header.view); popup.has_value())
             found = *popup;
         if (!found)
@@ -1771,6 +1830,15 @@ private:
                 view.find_in_page_end();
                 break;
             }
+            break;
+        case LB_EMBED_CONTEXT_MENU:
+            // NB: Only with an extension to ask for: the page hears of it as a right click.
+            if (!WebView::Application::extension_registry().extensions().is_empty())
+                view.request_extension_menu({ header.c, header.d });
+            break;
+        case LB_EMBED_CONTEXT_MENU_CLICK:
+            if (auto item = text.to_number<u64>(); item.has_value())
+                WebView::ExtensionMenus::click(view, *item, 0);
             break;
         case LB_EMBED_SELECT_MENU_CLOSED:
             view.select_dropdown_closed(m_select_requests.get(header.view).value_or(0), header.a >= 0 ? Optional<u32> { static_cast<u32>(header.a) } : Optional<u32> {});

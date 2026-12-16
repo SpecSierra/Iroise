@@ -335,8 +335,11 @@ Page {
             id: extensionPopupLoader
 
             anchors.bottom: parent.bottom
+            // Above the keyboard, which a field of the popup brings up.
+            anchors.bottomMargin: virtualKeyboardObserver.imSize
             width: parent.width
-            height: Math.max(Theme.itemSizeHuge, Math.min(extensionPopup.askedHeight, parent.height * 0.75))
+            height: Math.max(Theme.itemSizeHuge, Math.min(extensionPopup.askedHeight,
+                                                          (parent.height - virtualKeyboardObserver.imSize) * 0.75))
             active: extensionPopup.view !== 0
             sourceComponent: PopupView {
                 popupView: extensionPopup.view

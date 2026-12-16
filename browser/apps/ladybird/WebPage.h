@@ -161,6 +161,7 @@ class WebPage : public EngineView
     // What the last long press landed on: pageUrl, linkUrl, srcUrl,
     // selectionText, editable, mediaType. Feeds browser.contextMenus.
     Q_PROPERTY(QVariantMap contextInfo READ contextInfo NOTIFY contextInfoChanged FINAL)
+    Q_PROPERTY(QVariantList extensionMenu READ extensionMenu NOTIFY extensionMenuChanged FINAL)
     Q_PROPERTY(bool fileChooserActive READ fileChooserActive NOTIFY fileChooserActiveChanged FINAL)
 
     // HTML5 date/time/color input pickers — same JS-bridge + NOTIFY-property
@@ -333,6 +334,8 @@ public:
     Q_INVOKABLE void clearImageLongPress();
     QString imageLongPressUrl() const { return m_imageLongPressUrl; }
     QVariantMap contextInfo() const { return m_contextInfo; }
+    QVariantList extensionMenu() const { return m_extensionMenu; }
+    Q_INVOKABLE void clickExtensionMenuItem(const QString &id);
     void setContextInfo(const QVariantMap &info);
     Q_INVOKABLE void clearContextInfo();
 
@@ -389,13 +392,13 @@ signals:
     void selectMenuSelectedIndexChanged();
     void imageLongPressUrlChanged();
     void contextInfoChanged();
+    void extensionMenuChanged();
     void fileChooserActiveChanged();
     void inputPickerActiveChanged();
     void inputPickerChanged();
     void crashedChanged();
 
 protected:
-    QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
     void inputMethodEvent(QInputMethodEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void touchEvent(QTouchEvent *event) override;
@@ -404,6 +407,8 @@ protected:
     void longPressed(const QPointF &position) override;
     void tapped(const QPointF &position) override;
     void textInputStillWanted() override;
+    void extensionMenuReceived(const QByteArray &itemsJson) override;
+    void setExtensionMenu(const QVariantList &items);
     void filePickerRequested(bool multiple) override;
     void colorPickerRequested(const QString &color) override;
     void pageColorChanged(int kind, const QString &color) override;
@@ -493,6 +498,7 @@ private:
     int m_selectMenuSelectedIdx = 0;
     QString m_imageLongPressUrl;
     QVariantMap m_contextInfo;
+    QVariantList m_extensionMenu;
     bool m_fileChooserActive = false;
     bool m_inputPickerActive = false;
     QString m_inputPickerType;
@@ -527,7 +533,6 @@ private:
     QTimer m_offerLoginTimer;
     qint64 m_lastTouchMs = 0;
     qint64 m_lastTapMs = 0;
-    void showKeyboard();
     void offerSearchEngines(const QJsonArray &engines);
     qint64 m_lastUserInputMs = 0;
     int m_parentId = 0;

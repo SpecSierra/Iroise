@@ -74,6 +74,9 @@ enum lb_embed_message_type {
     LB_EMBED_EXTENSION_CLICK = 41,       /* text = the extension's id: its toolbar button, in the tab last shown */
     LB_EMBED_EXTENSION_OPTIONS = 42,     /* text = the extension's id: its options page, in a tab */
     /* Back to messages for one view. */
+    LB_EMBED_CONTEXT_MENU = 43,       /* c = x, d = y of a long press (device pixels): what extensions add to the
+                                         menu there, answered with LB_EMBED_CONTEXT_MENU_ITEMS if anything */
+    LB_EMBED_CONTEXT_MENU_CLICK = 44, /* text = the id of the item of the last menu that was tapped */
     LB_EMBED_RUN_SCRIPT = 17, /* text = a JavaScript expression, run in the page. If its value is a string, the
                                  string comes back in LB_EMBED_SCRIPT_RESULT; the app puts what it needs to tell
                                  answers apart into that string. */
@@ -148,6 +151,7 @@ enum lb_embed_message_type {
                                          0 when it closed; b = the height its page asks for (device pixels). The
                                          app claims the view, sizes it, and destroys it to close the popup. */
     LB_EMBED_ACTIVATE_VIEW = 130,     /* an extension asks for this view's tab to be the one shown */
+    LB_EMBED_CONTEXT_MENU_ITEMS = 131, /* text = JSON array of {"id", "title", "extension", "enabled"} */
 };
 
 enum lb_embed_extension_prompt {

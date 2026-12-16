@@ -8,6 +8,9 @@
 
 #include "EngineView.h"
 
+#include <QGuiApplication>
+#include <QInputMethod>
+
 // An engine view the engine opened for a popup: set `popupView` to its number and `page` to the tab it is part of,
 // whose pixel ratio it takes. Destroying the item closes the popup.
 class PopupView : public EngineView {
@@ -16,7 +19,17 @@ class PopupView : public EngineView {
     Q_PROPERTY(QQuickItem* page READ page WRITE setPage NOTIFY pageChanged)
 
 public:
-    using EngineView::EngineView;
+    explicit PopupView(QQuickItem* parent = nullptr)
+        : EngineView(parent)
+    {
+        connect(this, &EngineView::pageWantsTextInputChanged, this, [this] { updateTextInput(); });
+    }
+    // The keyboard goes with the popup.
+    ~PopupView() override
+    {
+        if (hasActiveFocus())
+            QGuiApplication::inputMethod()->hide();
+    }
 
     int popupView() const { return m_popupView; }
     void setPopupView(int view)
@@ -42,6 +55,9 @@ public:
 signals:
     void popupViewChanged();
     void pageChanged();
+
+protected:
+    void textInputStillWanted() override { showKeyboard(); }
 
 private:
     int m_popupView = 0;

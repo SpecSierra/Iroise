@@ -20,7 +20,6 @@
 #include <QFutureWatcher>
 #include <QGuiApplication>
 #include <QImage>
-#include <QInputMethod>
 #include <QInputMethodEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -529,23 +528,10 @@ QString WebPage::selectedText() const
 void WebPage::onPageWantsTextInputChanged()
 {
     const bool wantsInput = pageWantsTextInput();
-    setFlag(ItemAcceptsInputMethod, wantsInput);
     // NB: Only a field the user touched: a page focusing one itself (an invisible form, say) gets no login.
     if (wantsInput && QDateTime::currentMSecsSinceEpoch() - m_lastTouchMs < 1500)
         fillLoginForFocusedForm();
-    if (wantsInput) {
-        showKeyboard();
-    } else if (hasActiveFocus()) {
-        QGuiApplication::inputMethod()->update(Qt::ImEnabled);
-        QGuiApplication::inputMethod()->hide();
-    }
-}
-
-void WebPage::showKeyboard()
-{
-    forceActiveFocus();
-    QGuiApplication::inputMethod()->update(Qt::ImEnabled | Qt::ImHints);
-    QGuiApplication::inputMethod()->show();
+    updateTextInput();
 }
 
 // The keyboard can go while the field keeps the focus (the app was minimised, the keyboard swiped away), and then
@@ -557,76 +543,16 @@ void WebPage::textInputStillWanted()
         showKeyboard();
 }
 
-QVariant WebPage::inputMethodQuery(Qt::InputMethodQuery query) const
-{
-    switch (query) {
-    case Qt::ImEnabled:
-        return pageWantsTextInput();
-    case Qt::ImHints:
-        return int(Qt::ImhNoPredictiveText | Qt::ImhNoAutoUppercase);
-    default:
-        return QQuickItem::inputMethodQuery(query);
-    }
-}
-
 void WebPage::inputMethodEvent(QInputMethodEvent *event)
 {
     noteUserInput();
-    if (!event->commitString().isEmpty() || event->replacementLength() > 0) {
-        // replacementStart is relative to the caret and negative for text before it.
-        const int replaced = event->replacementStart() < 0 ? qMin(-event->replacementStart(), event->replacementLength()) : 0;
-        sendToEngine(LB_EMBED_COMMIT_TEXT, replaced, 0, 0, 0, event->commitString().toUtf8());
-    }
-    if (!event->preeditString().isEmpty() || event->commitString().isEmpty())
-        sendToEngine(LB_EMBED_COMPOSE_TEXT, 0, 0, 0, 0, event->preeditString().toUtf8());
-    event->accept();
+    EngineView::inputMethodEvent(event);
 }
 
 void WebPage::keyPressEvent(QKeyEvent *event)
 {
     noteUserInput();
-    int key = 0;
-    switch (event->key()) {
-    case Qt::Key_Backspace:
-        key = LB_EMBED_KEY_BACKSPACE;
-        break;
-    case Qt::Key_Return:
-    case Qt::Key_Enter:
-        key = LB_EMBED_KEY_RETURN;
-        break;
-    case Qt::Key_Tab:
-        key = LB_EMBED_KEY_TAB;
-        break;
-    case Qt::Key_Left:
-        key = LB_EMBED_KEY_LEFT;
-        break;
-    case Qt::Key_Right:
-        key = LB_EMBED_KEY_RIGHT;
-        break;
-    case Qt::Key_Up:
-        key = LB_EMBED_KEY_UP;
-        break;
-    case Qt::Key_Down:
-        key = LB_EMBED_KEY_DOWN;
-        break;
-    case Qt::Key_Delete:
-        key = LB_EMBED_KEY_DELETE;
-        break;
-    case Qt::Key_Escape:
-        key = LB_EMBED_KEY_ESCAPE;
-        break;
-    default:
-        break;
-    }
-    if (key) {
-        sendToEngine(LB_EMBED_KEY, key);
-    } else if (!event->text().isEmpty()) {
-        sendToEngine(LB_EMBED_COMMIT_TEXT, 0, 0, 0, 0, event->text().toUtf8());
-    } else {
-        QQuickItem::keyPressEvent(event);
-        return;
-    }
-    event->accept();
+    EngineView::keyPressEvent(event);
 }
 
 void WebPage::noteUserInput()
@@ -1511,6 +1437,25 @@ void WebPage::clearImageLongPress()
         emit imageLongPressUrlChanged();
     }
     setContextInfo(QVariantMap());
+    setExtensionMenu(QVariantList());
+}
+
+void WebPage::extensionMenuReceived(const QByteArray &itemsJson)
+{
+    setExtensionMenu(QJsonDocument::fromJson(itemsJson).array().toVariantList());
+}
+
+void WebPage::setExtensionMenu(const QVariantList &items)
+{
+    if (m_extensionMenu == items)
+        return;
+    m_extensionMenu = items;
+    emit extensionMenuChanged();
+}
+
+void WebPage::clickExtensionMenuItem(const QString &id)
+{
+    sendToEngine(LB_EMBED_CONTEXT_MENU_CLICK, 0, 0, 0, 0, id.toUtf8());
 }
 
 void WebPage::setContextInfo(const QVariantMap &info)
@@ -1530,6 +1475,9 @@ void WebPage::clearContextInfo()
 
 void WebPage::longPressed(const QPointF &position)
 {
+    // What extensions add to the menu arrives on its own, before or after what the script below finds.
+    setExtensionMenu(QVariantList());
+    sendToEngine(LB_EMBED_CONTEXT_MENU, 0, 0, static_cast<int>(position.x()), static_cast<int>(position.y()));
     const qreal scale = deviceScaleFactor();
     QString script = QString::fromLatin1(kLongPressScript).arg(position.x() / scale, 0, 'f', 2).arg(position.y() / scale, 0, 'f', 2);
     evaluate(script, [this](const QJsonValue &value) {

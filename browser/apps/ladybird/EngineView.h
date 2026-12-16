@@ -108,6 +108,13 @@ protected:
     void releaseResources() override;
     void touchEvent(QTouchEvent*) override;
     void touchUngrabEvent() override;
+    // While an editable element has focus, what the on-screen keyboard commits or composes goes to the engine.
+    QVariant inputMethodQuery(Qt::InputMethodQuery) const override;
+    void inputMethodEvent(QInputMethodEvent*) override;
+    void keyPressEvent(QKeyEvent*) override;
+    // Takes or gives up the input method's focus, as pageWantsTextInput() now says.
+    void updateTextInput();
+    void showKeyboard();
     void abandonTouch();
 
     // LadybirdEngineClient
@@ -121,6 +128,8 @@ protected:
     virtual void tapped(const QPointF&) { }
     // The engine said again that an editable element has focus, as it does after a tap or a key.
     virtual void textInputStillWanted() { }
+    // The items extensions add to the menu of a long press (LB_EMBED_CONTEXT_MENU), a JSON array.
+    virtual void extensionMenuReceived(const QByteArray& itemsJson) { Q_UNUSED(itemsJson); }
     virtual void filePickerRequested(bool multiple) { Q_UNUSED(multiple); }
     virtual void colorPickerRequested(const QString& color) { Q_UNUSED(color); }
     virtual void pageColorChanged(int kind, const QString& color) { Q_UNUSED(kind); Q_UNUSED(color); }

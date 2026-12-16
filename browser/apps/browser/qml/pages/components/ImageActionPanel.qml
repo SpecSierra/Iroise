@@ -35,7 +35,11 @@ Item {
         return /^https?:\/\//i.test(url) ? url : ""
     }
 
+    readonly property var extensionItems:
+        (webView && webView.contentItem) ? webView.contentItem.extensionMenu : []
+
     readonly property bool active: pendingImageUrl.length > 0 || pendingLinkUrl.length > 0
+                                   || extensionItems.length > 0
 
     // What the press landed on, for the sheet's heading. The scheme goes: it is
     // never the interesting part and it costs the width the host needs.
@@ -176,6 +180,34 @@ Item {
                     if (root.webView.contentItem && root.pendingImageUrl.length > 0)
                         root.webView.contentItem.downloadUrl(root.pendingImageUrl)
                     root.dismiss()
+                }
+            }
+
+            // What extensions add, in their own words: plain text.
+            Repeater {
+                model: root.extensionItems
+
+                BackgroundItem {
+                    width: sheet.width
+                    height: Theme.itemSizeSmall
+                    enabled: modelData.enabled
+
+                    Label {
+                        anchors.centerIn: parent
+                        width: parent.width - 2 * Theme.horizontalPageMargin
+                        horizontalAlignment: Text.AlignHCenter
+                        truncationMode: TruncationMode.Fade
+                        textFormat: Text.PlainText
+                        color: !parent.enabled ? Theme.secondaryColor
+                               : parent.highlighted ? Theme.highlightColor : Theme.primaryColor
+                        text: modelData.title
+                    }
+
+                    onClicked: {
+                        var id = modelData.id
+                        root.webView.contentItem.clickExtensionMenuItem(id)
+                        root.dismiss()
+                    }
                 }
             }
         }

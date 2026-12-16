@@ -8,6 +8,9 @@
 
 #include "DirectFrameTextures.h"
 
+#include <QGuiApplication>
+#include <QInputMethod>
+#include <QInputMethodEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -165,6 +168,94 @@ void EngineView::evaluate(const QString& expression, std::function<void(const QJ
     sendToEngine(LB_EMBED_RUN_SCRIPT, 0, 0, 0, 0, wrapped.toUtf8());
 }
 
+void EngineView::updateTextInput()
+{
+    setFlag(ItemAcceptsInputMethod, m_pageWantsTextInput);
+    if (m_pageWantsTextInput) {
+        showKeyboard();
+    } else if (hasActiveFocus()) {
+        QGuiApplication::inputMethod()->update(Qt::ImEnabled);
+        QGuiApplication::inputMethod()->hide();
+    }
+}
+
+void EngineView::showKeyboard()
+{
+    forceActiveFocus();
+    QGuiApplication::inputMethod()->update(Qt::ImEnabled | Qt::ImHints);
+    QGuiApplication::inputMethod()->show();
+}
+
+QVariant EngineView::inputMethodQuery(Qt::InputMethodQuery query) const
+{
+    switch (query) {
+    case Qt::ImEnabled:
+        return m_pageWantsTextInput;
+    case Qt::ImHints:
+        return int(Qt::ImhNoPredictiveText | Qt::ImhNoAutoUppercase);
+    default:
+        return QQuickItem::inputMethodQuery(query);
+    }
+}
+
+void EngineView::inputMethodEvent(QInputMethodEvent* event)
+{
+    if (!event->commitString().isEmpty() || event->replacementLength() > 0) {
+        // replacementStart is relative to the caret and negative for text before it.
+        const int replaced = event->replacementStart() < 0 ? qMin(-event->replacementStart(), event->replacementLength()) : 0;
+        sendToEngine(LB_EMBED_COMMIT_TEXT, replaced, 0, 0, 0, event->commitString().toUtf8());
+    }
+    if (!event->preeditString().isEmpty() || event->commitString().isEmpty())
+        sendToEngine(LB_EMBED_COMPOSE_TEXT, 0, 0, 0, 0, event->preeditString().toUtf8());
+    event->accept();
+}
+
+void EngineView::keyPressEvent(QKeyEvent* event)
+{
+    int key = 0;
+    switch (event->key()) {
+    case Qt::Key_Backspace:
+        key = LB_EMBED_KEY_BACKSPACE;
+        break;
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        key = LB_EMBED_KEY_RETURN;
+        break;
+    case Qt::Key_Tab:
+        key = LB_EMBED_KEY_TAB;
+        break;
+    case Qt::Key_Left:
+        key = LB_EMBED_KEY_LEFT;
+        break;
+    case Qt::Key_Right:
+        key = LB_EMBED_KEY_RIGHT;
+        break;
+    case Qt::Key_Up:
+        key = LB_EMBED_KEY_UP;
+        break;
+    case Qt::Key_Down:
+        key = LB_EMBED_KEY_DOWN;
+        break;
+    case Qt::Key_Delete:
+        key = LB_EMBED_KEY_DELETE;
+        break;
+    case Qt::Key_Escape:
+        key = LB_EMBED_KEY_ESCAPE;
+        break;
+    default:
+        break;
+    }
+    if (key) {
+        sendToEngine(LB_EMBED_KEY, key);
+    } else if (!event->text().isEmpty()) {
+        sendToEngine(LB_EMBED_COMMIT_TEXT, 0, 0, 0, 0, event->text().toUtf8());
+    } else {
+        QQuickItem::keyPressEvent(event);
+        return;
+    }
+    event->accept();
+}
+
 void EngineView::setLoadProgress(int progress)
 {
     if (progress == m_loadProgress)
@@ -243,6 +334,9 @@ void EngineView::engineMessage(const lb_embed_header& header, const QString& tex
     }
     case LB_EMBED_FIND_RESULT:
         findResult(header.a, header.b);
+        break;
+    case LB_EMBED_CONTEXT_MENU_ITEMS:
+        extensionMenuReceived(text.toUtf8());
         break;
     case LB_EMBED_SELECT_MENU:
         selectMenuRequested(text.toUtf8());

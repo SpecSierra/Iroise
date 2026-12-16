@@ -207,11 +207,15 @@ class Extensions(EngineTest):
         manifest = {'manifest_version': 3, 'name': 'Marker', 'version': '1.0',
             'browser_specific_settings': {'gecko': {'id': 'marker@iroise.test'}},
             'content_scripts': [{'matches': ['http://127.0.0.1/*'], 'js': ['mark.js']}],
-            'permissions': ['tabs'], 'action': {'default_popup': 'popup.html'},
+            'permissions': ['tabs', 'menus'], 'action': {'default_popup': 'popup.html'},
+            'background': {'scripts': ['background.js']},
             'options_ui': {'page': 'options.html', 'open_in_tab': True}}
         with zipfile.ZipFile(path, 'w') as package:
             package.writestr('manifest.json', json.dumps(manifest))
-            package.writestr('mark.js', "document.documentElement.dataset.marked = 'yes';")
+            package.writestr('mark.js', "document.documentElement.dataset.marked = 'yes';"
+                "browser.runtime.onMessage.addListener(said => { document.documentElement.dataset.said = said; });")
+            package.writestr('background.js', "browser.menus.create({id: 'say', title: 'Say hello', contexts: ['page']});"
+                "browser.menus.onClicked.addListener((info, tab) => browser.tabs.sendMessage(tab.id, 'hello'));")
             package.writestr('popup.html', '<!doctype html><script src="popup.js"></script><p>Popup</p>')
             package.writestr('popup.js', 'browser.tabs.query({active: true, currentWindow: true})'
                 '.then(tabs => { document.title = "active " + tabs[0].url; });')
@@ -263,6 +267,27 @@ class Extensions(EngineTest):
         self.engine.wait_for('TITLE', lambda message: message.view == popup.view and message.text == 'active ' + url, timeout=30)
         self.engine.send('DESTROY_VIEW', view=popup.view)
         self.engine.wait_for('EXTENSION_POPUP', lambda message: message.a == 0 and message.view == popup.view)
+
+    def test_a_long_press_offers_the_extension_menu_items(self):
+        self.install()
+        self.engine.load(self.server.url('one.html'))
+        x, y = self.engine.WIDTH // 2, self.engine.HEIGHT - 100
+        # The background page may still be starting.
+        for attempt in range(10):
+            self.engine.send('CONTEXT_MENU', c=x, d=y)
+            try:
+                menu = json.loads(self.engine.wait_for('CONTEXT_MENU_ITEMS', timeout=3).text)
+                break
+            except TimeoutError:
+                if attempt == 9:
+                    raise
+        self.assertEqual([item['title'] for item in menu], ['Say hello'])
+        self.engine.send('CONTEXT_MENU_CLICK', text=menu[0]['id'])
+        for _ in range(50):
+            if self.engine.eval("document.documentElement.dataset.said || ''") == 'hello':
+                break
+            self.engine.pump(0.1)
+        self.assertEqual(self.engine.eval("document.documentElement.dataset.said"), 'hello')
 
     def test_the_options_page_opens_in_a_tab(self):
         installed = self.install()
