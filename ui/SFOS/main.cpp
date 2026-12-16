@@ -717,7 +717,8 @@ private:
             auto total = total_match_count.has_value() ? static_cast<i32>(*total_match_count) : -1;
             m_host.send_numbers(id, LB_EMBED_FIND_RESULT, total == 0 ? 0 : static_cast<i32>(current_match_index) + 1, total);
         };
-        view->on_request_select_dropdown = [this, id](Gfx::IntPoint, i32, Vector<Web::HTML::SelectItem> items) {
+        view->on_request_select_dropdown = [this, id](u64 request_id, Gfx::IntPoint, i32, float, Vector<Web::HTML::SelectItem> items) {
+            m_select_requests.set(id, request_id);
             JsonArray options;
             auto add_option = [&](Web::HTML::SelectItemOption const& option) {
                 JsonObject entry;
@@ -1340,6 +1341,7 @@ private:
             // NB: Questions it still had will not be answered; their pages go with it.
             m_permission_answers.remove_all_matching([&](auto, auto const& question) { return question.view == header.view; });
             m_views.remove(header.view);
+            m_select_requests.remove(header.view);
             break;
         case LB_EMBED_LOAD:
             if (auto url = WebView::sanitize_url(text); url.has_value()) {
@@ -1413,7 +1415,7 @@ private:
             }
             break;
         case LB_EMBED_SELECT_MENU_CLOSED:
-            view.select_dropdown_closed(header.a >= 0 ? Optional<u32> { static_cast<u32>(header.a) } : Optional<u32> {});
+            view.select_dropdown_closed(m_select_requests.get(header.view).value_or(0), header.a >= 0 ? Optional<u32> { static_cast<u32>(header.a) } : Optional<u32> {});
             break;
         case LB_EMBED_DIALOG_CLOSED:
             switch (header.b) {
@@ -1498,6 +1500,8 @@ private:
     EmbeddedHost& m_host;
     Core::AnonymousBuffer m_theme;
     HashMap<u32, NonnullOwnPtr<PresentedWebView>> m_views;
+    // The select menu each view's page last asked for, which the app's answer is for.
+    HashMap<u32, u64> m_select_requests;
     bool m_block_ads { false };
     bool m_block_cookie_banners { false };
     // The per-site exceptions the app sends (LB_EMBED_SET_BLOCKER_FILTERS).

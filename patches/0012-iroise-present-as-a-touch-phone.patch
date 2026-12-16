@@ -1,18 +1,18 @@
-diff --git a/Libraries/LibWeb/HTML/Navigator.cpp b/Libraries/LibWeb/HTML/Navigator.cpp
-index 21b1ba6ca5..bac26719ba 100644
---- a/Libraries/LibWeb/HTML/Navigator.cpp
-+++ b/Libraries/LibWeb/HTML/Navigator.cpp
-@@ -173,8 +173,8 @@ GC::Ref<CredentialManagement::CredentialsContainer> Navigator::credentials()
- // https://w3c.github.io/pointerevents/#dom-navigator-maxtouchpoints
- WebIDL::Long Navigator::max_touch_points()
- {
+diff --git a/Libraries/LibWeb/Bindings/Rust/src/html/navigator.rs b/Libraries/LibWeb/Bindings/Rust/src/html/navigator.rs
+index b9d7e9ba4b..362caa83be 100644
+--- a/Libraries/LibWeb/Bindings/Rust/src/html/navigator.rs
++++ b/Libraries/LibWeb/Bindings/Rust/src/html/navigator.rs
+@@ -359,8 +359,8 @@ pub(crate) fn max_touch_points(_: &CppInterface, _: &BrandedCallContext<'_>) ->
+ 
+ /// The maximum number of simultaneous touch contacts that the device supports.
+ pub(crate) fn maximum_touch_points() -> i32 {
 -    // FIXME: Implement this for touch-capable devices.
--    return 0;
+-    0
 +    // A phone's touch screen; Chrome on Android reports 5.
-+    return 5;
++    5
  }
  
- GC::Ref<ServiceWorker::ServiceWorkerContainer> Navigator::service_worker()
+ /// https://html.spec.whatwg.org/multipage/interaction.html#dom-navigator-useractivation
 diff --git a/Libraries/LibWeb/Rust/src/css/media_features.rs b/Libraries/LibWeb/Rust/src/css/media_features.rs
 index f306b3cfaa..f1f714998c 100644
 --- a/Libraries/LibWeb/Rust/src/css/media_features.rs
@@ -48,25 +48,25 @@ index f306b3cfaa..f1f714998c 100644
          // An SVG used as an image answers with the used `color-scheme` of the element referencing
          // it rather than with the page's preference, and the same image can be referenced twice on
 diff --git a/Libraries/LibWebCommon/Loader/UserAgent.h b/Libraries/LibWebCommon/Loader/UserAgent.h
-index fc2dc719b2..ad398703e2 100644
+index 939c54e0b3..c115fc48f4 100644
 --- a/Libraries/LibWebCommon/Loader/UserAgent.h
 +++ b/Libraries/LibWebCommon/Loader/UserAgent.h
 @@ -85,7 +85,6 @@ namespace Web {
  #    define UA_PLATFORM_STRING "X11; Linux x86_64"
  #endif
  
--constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " BROWSER_NAME "/" BROWSER_VERSION " " SAD_COMPATIBILITY_HACK ""sv;
+-constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " ENGINE_NAME "/" BROWSER_VERSION " " SAD_COMPATIBILITY_HACK ""sv;
  // https://html.spec.whatwg.org/multipage/system-state.html#dom-navigator-platform
  // "Must return either the empty string or a string representing the platform on which the browser is executing, e.g.
  // "MacIntel", "Win32", "Linux x86_64", "Linux armv81"."
-@@ -123,7 +122,10 @@ constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " BROW
+@@ -123,7 +122,10 @@ constexpr auto default_user_agent = "Mozilla/5.0 (" UA_PLATFORM_STRING ") " ENGI
  #    define NAVIGATOR_PLATFORM_STRING NAVIGATOR_PLATFORM_SYSTEM_NAME " " NAVIGATOR_PLATFORM_MACHINE
  #endif
  
 -constexpr auto default_platform = NAVIGATOR_PLATFORM_STRING ""sv;
 +// Iroise runs on phones: sites must get their mobile pages, so the engine introduces itself as Chrome on Android,
 +// the frozen token included (sites only recognise those), and so does navigator.platform.
-+constexpr auto default_user_agent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36"sv;
++constexpr auto default_user_agent = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36"sv;
 +constexpr auto default_platform = "Linux armv81"sv;
  constexpr auto default_navigator_compatibility_mode = NavigatorCompatibilityMode::Chrome;
  

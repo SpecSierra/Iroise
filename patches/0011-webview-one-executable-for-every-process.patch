@@ -22,7 +22,7 @@ index bd87a7810f..4e4e392827 100644
      auto current_executable_path = TRY(Core::System::current_executable_path());
      return LexicalPath::dirname(current_executable_path);
 diff --git a/Libraries/LibWebView/HelperProcess.cpp b/Libraries/LibWebView/HelperProcess.cpp
-index 3a30faa948..fbb76cd756 100644
+index a0eda2a718..df0d959ad1 100644
 --- a/Libraries/LibWebView/HelperProcess.cpp
 +++ b/Libraries/LibWebView/HelperProcess.cpp
 @@ -17,6 +17,7 @@
@@ -33,7 +33,7 @@ index 3a30faa948..fbb76cd756 100644
  #include <LibCore/File.h>
  #include <LibCore/Process.h>
  #include <LibCore/System.h>
-@@ -205,6 +206,11 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
+@@ -206,6 +207,11 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
      VERIFY(server_name == ByteString::formatted("ladybird-{}", sandbox_policy.name));
  
      auto candidate_server_paths = TRY(get_paths_for_helper_process(server_name));

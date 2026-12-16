@@ -1,8 +1,8 @@
 diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
-index b2754b6270..fa0f0560fb 100644
+index 863c4b1933..70fb1bc25f 100644
 --- a/Services/WebContent/ConnectionFromClient.cpp
 +++ b/Services/WebContent/ConnectionFromClient.cpp
-@@ -3383,7 +3383,8 @@ void ConnectionFromClient::update_input_method_state(Web::PageId page_id)
+@@ -3463,7 +3463,8 @@ void ConnectionFromClient::update_input_method_state(Web::PageId page_id)
                  //     works without surrounding text.
                  is_enabled = input_element->is_mutable();
                  is_sensitive = true;

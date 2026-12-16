@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibSandbox/Seccomp.cpp b/Libraries/LibSandbox/Seccomp.cpp
-index 1b5aeac6fc..b0fad30f1c 100644
+index b769b8051c..e6e2b856b1 100644
 --- a/Libraries/LibSandbox/Seccomp.cpp
 +++ b/Libraries/LibSandbox/Seccomp.cpp
-@@ -2874,6 +2874,13 @@ void SeccompPolicy::allow_gpu_device_operations()
+@@ -2876,6 +2876,13 @@ void SeccompPolicy::allow_gpu_device_operations()
          // NVIDIA Tegra's nvmap and nvhost interfaces.
          'N',
          'H',

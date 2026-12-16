@@ -1,12 +1,23 @@
 diff --git a/Services/RequestServer/Rust/src/curl.rs b/Services/RequestServer/Rust/src/curl.rs
-index 632b419924..890faa0f56 100644
+index 8b39f33eb0..0c66f4a9aa 100644
 --- a/Services/RequestServer/Rust/src/curl.rs
 +++ b/Services/RequestServer/Rust/src/curl.rs
-@@ -135,6 +135,14 @@ impl Easy {
+@@ -71,6 +71,9 @@ unsafe extern "C" fn on_close_socket(user_data: *mut c_void, socket: curl_socket
+     //         connections keep the pointer, and they are all closed by the time the multi handle is cleaned up.
+     let state = unsafe { &*user_data.cast::<CallbackState>() };
+     state.http2_connections.borrow_mut().remove(&socket);
++    // Iroise, patches/0023: it is no longer one to shut down on a change of network.
++    #[cfg(target_os = "linux")]
++    crate::network_change::forget_socket(socket);
+     // SAFETY: libcurl asks for a socket of its own to be closed, and does not use it after this.
+     unsafe { socket::close_raw(socket) };
+     0
+@@ -148,6 +151,15 @@ impl Easy {
      pub fn new() -> Option<Self> {
          // SAFETY: libcurl was initialized before the service started.
          let handle = NonNull::new(unsafe { curl_easy_init() })?;
 +        // Iroise, patches/0023: libcurl's sockets are tracked, so that a change of network can close the ones it strands.
++        // NB: Multi::add replaces the close callback with its own, which forgets the socket too.
 +        #[cfg(target_os = "linux")]
 +        // SAFETY: The handle is alive, and the options take a callback each.
 +        unsafe {
@@ -18,7 +29,7 @@ index 632b419924..890faa0f56 100644
              handle,
              lists: RefCell::default(),
 diff --git a/Services/RequestServer/Rust/src/curl_sys.rs b/Services/RequestServer/Rust/src/curl_sys.rs
-index 1776763ccf..5cfd89b03b 100644
+index 1f8701b426..11c5a0c099 100644
 --- a/Services/RequestServer/Rust/src/curl_sys.rs
 +++ b/Services/RequestServer/Rust/src/curl_sys.rs
 @@ -43,6 +43,19 @@ pub type curl_socket_callback =
@@ -39,19 +50,18 @@ index 1776763ccf..5cfd89b03b 100644
 +pub type curlsocktype = c_int;
 +
  pub type curl_ssl_ctx_callback = unsafe extern "C" fn(*mut CURL, *mut c_void, *mut c_void) -> c_int;
+ pub type curl_closesocket_callback = unsafe extern "C" fn(*mut c_void, curl_socket_t) -> c_int;
  
- /// The start of what libcurl says about itself, which is all of it that the service reads.
-@@ -156,6 +169,8 @@ pub const CURLOPT_REDIR_PROTOCOLS_STR: StringOption = StringOption(10319);
+@@ -158,6 +171,7 @@ pub const CURLOPT_REDIR_PROTOCOLS_STR: StringOption = StringOption(10319);
  pub const CURLOPT_WRITEFUNCTION: c_int = 20011;
  pub const CURLOPT_HEADERFUNCTION: c_int = 20079;
  pub const CURLOPT_SSL_CTX_FUNCTION: c_int = 20108;
 +pub const CURLOPT_OPENSOCKETFUNCTION: c_int = 20163;
-+pub const CURLOPT_CLOSESOCKETFUNCTION: c_int = 20167;
+ pub const CURLOPT_CLOSESOCKETFUNCTION: c_int = 20208;
  pub const CURLOPT_XFERINFOFUNCTION: c_int = 20219;
  // NB: This is no `OffsetOption`, as it says how many bytes libcurl reads through the pointer of `CURLOPT_POSTFIELDS`.
- pub const CURLOPT_POSTFIELDSIZE_LARGE: c_int = 30120;
 diff --git a/Services/RequestServer/Rust/src/lib.rs b/Services/RequestServer/Rust/src/lib.rs
-index b527b083fc..8df4dd156c 100644
+index 295a5feba0..54efa79129 100644
 --- a/Services/RequestServer/Rust/src/lib.rs
 +++ b/Services/RequestServer/Rust/src/lib.rs
 @@ -26,6 +26,7 @@ mod curl;
@@ -62,7 +72,7 @@ index b527b083fc..8df4dd156c 100644
  mod network_usage;
  mod openssl;
  mod openssl_sys;
-@@ -337,6 +338,9 @@ mod entry {
+@@ -340,6 +341,9 @@ mod entry {
  
          // NB: The sandbox goes in before the runtime starts its threads, since Landlock only confines threads that
          //     start after it is applied.
@@ -74,10 +84,10 @@ index b527b083fc..8df4dd156c 100644
          // SAFETY: The caller promises that the bytes are readable.
 diff --git a/Services/RequestServer/Rust/src/network_change.rs b/Services/RequestServer/Rust/src/network_change.rs
 new file mode 100644
-index 0000000000..5d74ca1011
+index 0000000000..a41624231a
 --- /dev/null
 +++ b/Services/RequestServer/Rust/src/network_change.rs
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,326 @@
 +/*
 + * Copyright (c) 2026, the Iroise authors
 + *
@@ -91,7 +101,7 @@ index 0000000000..5d74ca1011
 +//! connection that the server closed.
 +
 +#[cfg(target_os = "linux")]
-+pub use linux::{close_socket, open_socket, open_watch_socket, watch_for_network_changes};
++pub use linux::{close_socket, forget_socket, open_socket, open_watch_socket, watch_for_network_changes};
 +
 +#[cfg(target_os = "linux")]
 +mod linux {
@@ -139,14 +149,19 @@ index 0000000000..5d74ca1011
 +        fd
 +    }
 +
++    /// Stops tracking a socket that is about to be closed.
++    pub fn forget_socket(fd: curl_socket_t) {
++        if let Some(sockets) = sockets_of_curl().as_mut() {
++            sockets.remove(&fd);
++        }
++    }
++
 +    /// `CURLOPT_CLOSESOCKETFUNCTION`: closes a socket that libcurl is done with.
 +    ///
 +    /// # Safety
 +    /// `fd` must be a socket that `open_socket` returned.
 +    pub unsafe extern "C" fn close_socket(_: *mut core::ffi::c_void, fd: curl_socket_t) -> c_int {
-+        if let Some(sockets) = sockets_of_curl().as_mut() {
-+            sockets.remove(&fd);
-+        }
++        forget_socket(fd);
 +        // SAFETY: libcurl hands over the socket to close.
 +        unsafe { libc::close(fd) }
 +    }
@@ -400,10 +415,10 @@ index 0000000000..5d74ca1011
 +#[cfg(not(target_os = "linux"))]
 +pub fn watch_for_network_changes() {}
 diff --git a/Services/RequestServer/Rust/src/server.rs b/Services/RequestServer/Rust/src/server.rs
-index 316791ae54..0e2096cf39 100644
+index 3a15fe5de5..92416c3f59 100644
 --- a/Services/RequestServer/Rust/src/server.rs
 +++ b/Services/RequestServer/Rust/src/server.rs
-@@ -1512,6 +1512,8 @@ pub async fn run(control: Transport, options: Options) {
+@@ -1833,6 +1833,8 @@ pub async fn run(control: Transport, options: Options) {
          server.report_disk_cache_size_later();
      }
  

@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWeb/HTML/AttributeNames.h b/Libraries/LibWeb/HTML/AttributeNames.h
-index f5adfcae9d..23a9416cf0 100644
+index e81c09887a..aedca71c22 100644
 --- a/Libraries/LibWeb/HTML/AttributeNames.h
 +++ b/Libraries/LibWeb/HTML/AttributeNames.h
-@@ -254,6 +254,10 @@ namespace AttributeNames {
+@@ -255,6 +255,10 @@ namespace AttributeNames {
      __ENUMERATE_HTML_ATTRIBUTE(onsuspend, "onsuspend")                                             \
      __ENUMERATE_HTML_ATTRIBUTE(ontimeupdate, "ontimeupdate")                                       \
      __ENUMERATE_HTML_ATTRIBUTE(ontoggle, "ontoggle")                                               \
@@ -14,7 +14,7 @@ index f5adfcae9d..23a9416cf0 100644
      __ENUMERATE_HTML_ATTRIBUTE(ontransitionend, "ontransitionend")                                 \
      __ENUMERATE_HTML_ATTRIBUTE(ontransitionrun, "ontransitionrun")                                 \
 diff --git a/Libraries/LibWeb/HTML/GlobalEventHandlers.h b/Libraries/LibWeb/HTML/GlobalEventHandlers.h
-index f747aded74..92eb3bfa73 100644
+index c8d4bf9f3a..84ff5bdc0a 100644
 --- a/Libraries/LibWeb/HTML/GlobalEventHandlers.h
 +++ b/Libraries/LibWeb/HTML/GlobalEventHandlers.h
 @@ -100,6 +100,10 @@
@@ -43,10 +43,10 @@ index 0000000000..e53eaaddaa
 +    attribute EventHandler ontouchcancel;
 +};
 diff --git a/Libraries/LibWeb/idl_files.cmake b/Libraries/LibWeb/idl_files.cmake
-index ee54178114..df7fe05296 100644
+index eb1175a620..1105a86dce 100644
 --- a/Libraries/LibWeb/idl_files.cmake
 +++ b/Libraries/LibWeb/idl_files.cmake
-@@ -624,6 +624,7 @@ libweb_js_bindings(UIEvents/KeyboardEvent)
+@@ -633,6 +633,7 @@ libweb_js_bindings(UIEvents/KeyboardEvent)
  libweb_js_bindings(UIEvents/MouseEvent)
  libweb_js_bindings(UIEvents/PointerEvent)
  libweb_js_bindings(UIEvents/PointerEventHandlers)

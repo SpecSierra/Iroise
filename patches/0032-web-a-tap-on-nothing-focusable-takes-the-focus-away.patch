@@ -1,14 +1,14 @@
 diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
-index 89e4606e0f..505480d873 100644
+index 463f0ab641..e835950092 100644
 --- a/Libraries/LibWeb/Page/EventHandler.cpp
 +++ b/Libraries/LibWeb/Page/EventHandler.cpp
-@@ -6058,6 +6058,9 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
+@@ -4083,6 +4083,9 @@ EventResult EventHandler::handle_pointer_event(Web::MouseEvent const& input, CSS
                      document->update_layout(DOM::UpdateLayoutReason::EventHandlerHandleMouseDown);
                      if (auto focus_target = focus_candidate_for_position(read, visual_viewport_position))
-                         HTML::run_focusing_steps(focus_target, nullptr, HTML::FocusTrigger::Click);
+                         DOM::RustFFI::rust_html_run_focusing_steps(focus_target.ptr(), nullptr, DOM::RustFFI::FocusTrigger::Click, DOM::RustFFI::ScrollIntoViewOnFocus::Yes, DOM::RustFFI::RequestedFocusVisibility::Unspecified);
 +                    else
 +                        // INTEROP: As for a mouse click, a tap on nothing focusable focuses the document's viewport.
-+                        HTML::run_focusing_steps(document);
++                        DOM::RustFFI::rust_html_run_focusing_steps(document.ptr(), nullptr, DOM::RustFFI::FocusTrigger::Click, DOM::RustFFI::ScrollIntoViewOnFocus::Yes, DOM::RustFFI::RequestedFocusVisibility::Unspecified);
                  }
                  if (m_navigable->active_document() != document)
                      return EventResult::Handled;

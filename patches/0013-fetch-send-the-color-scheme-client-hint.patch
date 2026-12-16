@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp b/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
-index e47fb7f6c5..188be37f0d 100644
+index b9015a5348..bbb075935d 100644
 --- a/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
 +++ b/Libraries/LibFetch/Fetch/Fetching/Fetching.cpp
-@@ -1957,6 +1957,15 @@ NonnullRefPtr<PendingResponse> http_network_or_cache_fetch(Infrastructure::Fetch
+@@ -2182,6 +2182,15 @@ NonnullRefPtr<PendingResponse> http_network_or_cache_fetch(Infrastructure::Fetch
  
          append_user_agent_client_hints_for_request(*http_request);
  
@@ -19,23 +19,23 @@ index e47fb7f6c5..188be37f0d 100644
          if (include_credentials == HTTP::Cookie::IncludeCredentials::Yes) {
              // 1. If the user agent is not configured to block cookies for httpRequest (see section 7 of [COOKIES]),
 diff --git a/Libraries/LibWebCommon/Loader/LoaderConfigSnapshot.h b/Libraries/LibWebCommon/Loader/LoaderConfigSnapshot.h
-index 6b092e5615..c715ddf983 100644
+index 43a2c054f6..b8fe9ddb5d 100644
 --- a/Libraries/LibWebCommon/Loader/LoaderConfigSnapshot.h
 +++ b/Libraries/LibWebCommon/Loader/LoaderConfigSnapshot.h
-@@ -33,6 +33,8 @@ struct LoaderConfig {
-     NonnullRefPtr<SharedSiteCompatibilityData const> site_compatibility;
-     Vector<String> preferred_languages;
+@@ -35,6 +35,8 @@ struct LoaderConfig {
      bool enable_global_privacy_control { false };
+     // Whether speculative connections and lookups are made, as for preconnect, dns-prefetch and prefetch links.
+     bool network_prediction_enabled { true };
 +    // Whether pages are shown dark, for the Sec-CH-Prefers-Color-Scheme hint (Iroise, patches/0013).
 +    bool prefers_dark_color_scheme { false };
  
      String user_agent_for(URL::Origin const& top_level_origin, URL::Origin const& origin) const { return site_compatibility->data.user_agent_for(top_level_origin, origin, user_agent); }
      bool exposes_experimental_interface(URL::Origin const& top_level_origin, URL::Origin const& origin, StringView name) const { return site_compatibility->data.exposes_experimental_interface(top_level_origin, origin, name); }
 diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
-index 74b5e4d6a8..2830c3ea18 100644
+index 27ef9421b2..65902e1ac4 100644
 --- a/Services/WebContent/ConnectionFromClient.cpp
 +++ b/Services/WebContent/ConnectionFromClient.cpp
-@@ -3463,8 +3463,12 @@ void ConnectionFromClient::set_autoplay_settings(Web::PageId, Web::HTML::Autopla
+@@ -3568,8 +3568,12 @@ void ConnectionFromClient::set_autoplay_settings(Web::PageId, Web::HTML::Autopla
  
  void ConnectionFromClient::set_preferred_color_scheme(Web::PageId page_id, Web::CSS::PreferredColorScheme color_scheme)
  {

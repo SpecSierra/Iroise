@@ -15,10 +15,10 @@ index dd66bb3dd5..1655116adb 100644
      case Mode::ReadWrite:
          protection = PROT_READ | PROT_WRITE;
 diff --git a/Libraries/LibIPC/Rust/src/shared_memory.rs b/Libraries/LibIPC/Rust/src/shared_memory.rs
-index 2d101d7c65..32479113c5 100644
+index 17ebc81c50..de350951de 100644
 --- a/Libraries/LibIPC/Rust/src/shared_memory.rs
 +++ b/Libraries/LibIPC/Rust/src/shared_memory.rs
-@@ -108,12 +108,14 @@ impl MappedPayload {
+@@ -99,12 +99,14 @@ impl MappedPayload {
              return Err(io::Error::new(io::ErrorKind::InvalidData, "payload file with holes"));
          }
          // NB: The call maps the owned file read-only, and the mapping keeps the file once the descriptor is closed.

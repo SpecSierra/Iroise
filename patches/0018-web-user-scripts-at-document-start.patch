@@ -1,15 +1,20 @@
 diff --git a/Libraries/LibWeb/DOM/Document.cpp b/Libraries/LibWeb/DOM/Document.cpp
-index 2ebeb18289..5d9c0b82d3 100644
+index 75cf9150a9..630386d7b5 100644
 --- a/Libraries/LibWeb/DOM/Document.cpp
 +++ b/Libraries/LibWeb/DOM/Document.cpp
-@@ -8023,12 +8023,31 @@ void Document::update_for_history_step_application(NonnullRefPtr<HTML::SessionHi
- void Document::set_ready_to_run_scripts()
+@@ -7528,15 +7528,34 @@ void Document::set_ready_to_run_scripts()
  {
-     m_ready_to_run_scripts = true;
-+    run_user_scripts();
-     if (auto callback = m_deferred_parser_start) {
-         m_deferred_parser_start = nullptr;
-         callback->function()();
+     set_loading_flag(RustFFI::DocumentLoadingFlag::ReadyToRunScripts, true);
+     // The parser starts in a task of its own: This runs while a history step is being applied, and the parser can
+-    // run script.
+-    if (m_deferred_parser_start) {
++    // run script. So can the embedder's user scripts, which the same task runs first.
++    if (m_deferred_parser_start || !page().user_scripts().is_empty()) {
+         HTML::queue_global_task(HTML::Task::Source::Networking, HTML::relevant_settings_object(*this), GC::create_function(heap(), GC::captures(GC::Ref { *this }), [](auto& document) {
++            document->run_user_scripts();
+             if (auto callback = exchange(document->m_deferred_parser_start, nullptr))
+                 callback->function()();
+         }));
      }
  }
  
@@ -31,28 +36,28 @@ index 2ebeb18289..5d9c0b82d3 100644
 +    }
 +}
 +
- void Document::set_deferred_parser_start(GC::Ref<GC::Function<void()>> callback)
+ void Document::hold_parser_start()
  {
-     VERIFY(!m_deferred_parser_start);
+     m_parser_start_hold = ParserStartHold::Requested;
 diff --git a/Libraries/LibWeb/DOM/Document.h b/Libraries/LibWeb/DOM/Document.h
-index 7f860ad980..2731cc112d 100644
+index 1612b6c734..010fe99d88 100644
 --- a/Libraries/LibWeb/DOM/Document.h
 +++ b/Libraries/LibWeb/DOM/Document.h
-@@ -1482,6 +1482,7 @@ public:
-     bool ready_to_run_scripts() const { return m_ready_to_run_scripts; }
+@@ -1415,6 +1415,7 @@ public:
+     bool ready_to_run_scripts() const { return has_loading_flag(RustFFI::DocumentLoadingFlag::ReadyToRunScripts); }
      void set_ready_to_run_scripts();
      void set_deferred_parser_start(GC::Ref<GC::Function<void()>>);
 +    void run_user_scripts();
      bool has_deferred_parser_start() const { return !!m_deferred_parser_start; }
- 
-     RefPtr<HTML::SessionHistoryEntry> latest_entry() const { return m_latest_entry; }
+     // The embedder may hold the parser start of a new document past its activation: scripts may run for it once the
+     // embedder releases it.
 diff --git a/Libraries/LibWeb/Page/Page.h b/Libraries/LibWeb/Page/Page.h
-index a72c124ea5..57394fef05 100644
+index 164e09d794..e824081da6 100644
 --- a/Libraries/LibWeb/Page/Page.h
 +++ b/Libraries/LibWeb/Page/Page.h
-@@ -268,6 +268,12 @@ public:
-     bool is_scripting_enabled() const { return m_is_scripting_enabled; }
-     void set_is_scripting_enabled(bool b) { m_is_scripting_enabled = b; }
+@@ -309,6 +309,12 @@ public:
+         m_extension_window_id = window_id;
+     }
  
 +    // Scripts the embedder runs in every http(s) document of this page, its frames' included, before any of the
 +    // document's own (see Document::set_ready_to_run_scripts).
@@ -63,19 +68,19 @@ index a72c124ea5..57394fef05 100644
      bool should_block_pop_ups() const { return m_should_block_pop_ups; }
      void set_should_block_pop_ups(bool b) { m_should_block_pop_ups = b; }
  
-@@ -690,6 +696,7 @@ private:
-     Queue<ScreenshotTask> m_screenshot_tasks;
- 
-     bool m_is_scripting_enabled { true };
+@@ -751,6 +757,7 @@ private:
+     WebExtensions::ExtensionViewType m_extension_view_type { WebExtensions::ExtensionViewType::None };
+     Optional<u64> m_extension_tab_id;
+     Optional<u64> m_extension_window_id;
 +    Vector<Utf16String> m_user_scripts;
      bool m_should_block_pop_ups { true };
      bool m_enable_autoscroll { true };
      bool m_enable_primary_paste { true };
 diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
-index ff742dd523..0665133f60 100644
+index f4d095c8c6..426b48f301 100644
 --- a/Libraries/LibWebView/Application.cpp
 +++ b/Libraries/LibWebView/Application.cpp
-@@ -3389,6 +3389,28 @@ void Application::apply_content_blocking_policy(WebContentPage& page)
+@@ -4286,6 +4286,28 @@ void Application::apply_content_blocking_policy(WebContentPage& page)
  {
      auto disabled_sites = m_settings->content_blocker_disabled_sites().values();
      page.async_set_content_blocking_policy(content_blocking_enabled(), disabled_sites);
@@ -105,10 +110,10 @@ index ff742dd523..0665133f60 100644
  
  void Application::content_blocker_settings_changed(Badge<ApplicationSettingsObserver>)
 diff --git a/Libraries/LibWebView/Application.h b/Libraries/LibWebView/Application.h
-index 81a5a1caa9..2f584be208 100644
+index 6ce111aaef..cd7f7ea6e1 100644
 --- a/Libraries/LibWebView/Application.h
 +++ b/Libraries/LibWebView/Application.h
-@@ -207,6 +207,11 @@ public:
+@@ -295,6 +295,11 @@ public:
      HashTable<String> sites_without_content_blocking() const;
      bool has_content_blocking_rules() const;
      void apply_content_blocking_policy(WebContentPage&);
@@ -120,7 +125,7 @@ index 81a5a1caa9..2f584be208 100644
      void content_blocker_settings_changed(Badge<ApplicationSettingsObserver>);
  
      bool content_blocker_list_update_in_progress() const;
-@@ -661,6 +666,7 @@ private:
+@@ -770,6 +775,7 @@ private:
      OwnPtr<FontServiceHost> m_font_service_host;
      JsonValue m_site_compatibility_data;
      Optional<Core::AnonymousBuffer> m_content_blocker_list_buffer;
@@ -129,10 +134,10 @@ index 81a5a1caa9..2f584be208 100644
      ByteString m_instance_data_directory;
  #if defined(LADYBIRD_HAS_UPDATE_CHECK)
 diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
-index 2830c3ea18..b2754b6270 100644
+index 65902e1ac4..863c4b1933 100644
 --- a/Services/WebContent/ConnectionFromClient.cpp
 +++ b/Services/WebContent/ConnectionFromClient.cpp
-@@ -1498,6 +1498,16 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
+@@ -1558,6 +1558,16 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
          return;
      }
  

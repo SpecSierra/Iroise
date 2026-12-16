@@ -1,5 +1,5 @@
 diff --git a/Meta/CMake/compile_options.cmake b/Meta/CMake/compile_options.cmake
-index 43d4cf0a3c..efd1ec6e56 100644
+index 01375c57ce..28761e31a9 100644
 --- a/Meta/CMake/compile_options.cmake
 +++ b/Meta/CMake/compile_options.cmake
 @@ -159,6 +159,10 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

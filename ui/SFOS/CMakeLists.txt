@@ -36,8 +36,8 @@ target_include_directories(iroiseengine PRIVATE ${LADYBIRD_SOURCE_DIR} ${LADYBIR
 # What each process's own executable links (Services/*/CMakeLists.txt), except LibMain, whose main() is ours.
 target_link_libraries(iroiseengine PRIVATE
     LibWebView LibCore LibSandbox LibThreading LibFileSystem LibURL LibAudio LibMedia LibMediaCodecs LibUnicode
-    audioserverservice imagedecoderservice mediaserverservice requestserver_service
-    videodecoderserverservice webcontentservice
+    audioserverservice imagedecoderservice mediaserver_service requestserver_service
+    videodecoderserver_service webcontentservice
     CURL::libcurl OpenSSL::Crypto OpenSSL::SSL mimalloc)
 # Upstream fails the configuration when anything but the Compositor reaches Skia (check_skia_confinement.cmake). The
 # one executable must link it for its Compositor role; the check walks only plain target names, so this one goes
