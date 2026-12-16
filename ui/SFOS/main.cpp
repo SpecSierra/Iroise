@@ -105,7 +105,7 @@ public:
     static NonnullOwnPtr<PresentedWebView> create(Core::AnonymousBuffer theme, Gfx::IntSize size, double device_pixel_ratio, WebView::IsPrivate is_private, Optional<WebView::CanonicalTraversable&> traversable = {})
     {
         auto view = adopt_own(*new PresentedWebView(move(theme), size, device_pixel_ratio, is_private));
-        view->initialize_tab(Web::HTML::VisibilityState::Visible, traversable);
+        MUST(view->initialize_tab(Web::HTML::VisibilityState::Visible, traversable));
         view->handle_resize();
         view->set_has_system_focus(true);
         return view;
@@ -298,7 +298,7 @@ private:
     {
         WebView::HeadlessWebView::prepare_page_for_navigable(page);
         // The Compositor paces the page by the display's rate, which it only learns from the view (60 otherwise).
-        WebView::Application::the().update_compositor_display_metadata(page.compositor_context_id(), display_id(), m_maximum_frames_per_second);
+        WebView::Application::the().update_compositor_display_metadata(page.compositor_context_id(), display_id(), m_maximum_frames_per_second, {});
         send_screen_rect(page);
         if (on_prepare_page)
             on_prepare_page(page);
@@ -450,7 +450,7 @@ private:
         m_maximum_frames_per_second = frames_per_second;
         traversable().for_each_hosting_page([&](WebView::WebContentPage& page) {
             page.async_set_maximum_frames_per_second(frames_per_second);
-            WebView::Application::the().update_compositor_display_metadata(page.compositor_context_id(), display_id(), frames_per_second);
+            WebView::Application::the().update_compositor_display_metadata(page.compositor_context_id(), display_id(), frames_per_second, {});
         });
     }
 
@@ -757,7 +757,7 @@ private:
         view->on_request_prompt = [send_dialog](Utf16String const& message, Utf16String const& default_text) { send_dialog(LB_EMBED_DIALOG_PROMPT, message, default_text); };
 
         // The app paints the part of the screen it keeps the page out of (around a camera notch) in the page's colour.
-        view->on_favicon_change = [this, id](Optional<Gfx::Bitmap const&> bitmap) {
+        view->on_favicon_change = [this, id](Optional<Gfx::Bitmap const&> bitmap, Optional<URL::URL const&>) {
             String url;
             if (bitmap.has_value()) {
                 // NB: An icon too large for one message is left out rather than cut short.

@@ -64,10 +64,10 @@ index b527b083fc..de50d800fc 100644
  mod openssl_sys;
 diff --git a/Services/RequestServer/Rust/src/network_change.rs b/Services/RequestServer/Rust/src/network_change.rs
 new file mode 100644
-index 0000000000..f9012c6ba9
+index 0000000000..f44f6c4b92
 --- /dev/null
 +++ b/Services/RequestServer/Rust/src/network_change.rs
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,307 @@
 +/*
 + * Copyright (c) 2026, the Iroise authors
 + *
@@ -344,7 +344,8 @@ index 0000000000..f9012c6ba9
 +            eprintln!("RequestServer: cannot watch for network changes: {}", std::io::Error::last_os_error());
 +            return;
 +        }
-+        let Ok(watched) = AsyncFd::new(fd) else {
++        // SAFETY: The descriptor is an `OwnedFd` that the `AsyncFd` owns, so it stays open and the same one for as long.
++        let Ok(watched) = (unsafe { AsyncFd::register(fd) }) else {
 +            return;
 +        };
 +
