@@ -64,6 +64,13 @@ enum lb_embed_message_type {
                                                  there is no position (1 denied, 2 unavailable, 3 timed out);
                                                  text = JSON {"latitude", "longitude", "accuracy" (metres), and
                                                  if known "altitude", "altitudeAccuracy", "heading", "speed"} */
+    /* WebExtensions, for the whole engine. The engine answers each with LB_EMBED_EXTENSIONS. */
+    LB_EMBED_EXTENSIONS_LIST = 36,
+    LB_EMBED_EXTENSION_INSTALL = 37,     /* text = the path of a packed extension; asks with
+                                            LB_EMBED_EXTENSION_PROMPT first */
+    LB_EMBED_EXTENSION_SET_ENABLED = 38, /* a = 1 to enable; text = the extension's id */
+    LB_EMBED_EXTENSION_REMOVE = 39,      /* text = the extension's id */
+    LB_EMBED_EXTENSION_ANSWER = 40,      /* a = the prompt's id, b = lb_embed_extension_prompt, c = 1 to accept */
     /* Back to messages for one view. */
     LB_EMBED_RUN_SCRIPT = 17, /* text = a JavaScript expression, run in the page. If its value is a string, the
                                  string comes back in LB_EMBED_SCRIPT_RESULT; the app puts what it needs to tell
@@ -129,6 +136,17 @@ enum lb_embed_message_type {
                                          Answered with LB_EMBED_GEOLOCATION_POSITION. Only sent for pages the user
                                          let have their location. */
     LB_EMBED_GEOLOCATION_STOP = 119,  /* a = the request id that is no longer wanted */
+    LB_EMBED_EXTENSIONS = 126,        /* text = JSON array of the installed extensions: {"id", "name", "version",
+                                         "enabled", "loaded", "permissions": [lines]} */
+    LB_EMBED_EXTENSION_PROMPT = 127,  /* a = the prompt's id, b = lb_embed_extension_prompt; text = JSON {"title",
+                                         "version", "intro", "groups": [{"heading", "lines"}], "notice"}. Answered
+                                         with LB_EMBED_EXTENSION_ANSWER. */
+    LB_EMBED_EXTENSION_NOTICE = 128,  /* text = JSON {"title", "text"}: what became of a change, or why it failed */
+};
+
+enum lb_embed_extension_prompt {
+    LB_EMBED_EXTENSION_PROMPT_INSTALL = 0,
+    LB_EMBED_EXTENSION_PROMPT_PERMISSION = 1,
 };
 
 enum lb_embed_page_color {

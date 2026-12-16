@@ -9,6 +9,7 @@ import os
 import signal
 import time
 import unittest
+import zipfile
 
 from embed import Engine, Server, page
 
@@ -189,6 +190,62 @@ class Downloads(EngineTest):
         path = json.loads(done.text)['path']
         with open(path, 'rb') as file, open(os.path.join(os.path.dirname(__file__), 'pages', 'file.bin'), 'rb') as original:
             self.assertEqual(file.read(), original.read())
+
+
+class Extensions(EngineTest):
+    def setUp(self):
+        super().setUp()
+        self.server = Server()
+
+    def tearDown(self):
+        self.server.close()
+        super().tearDown()
+
+    def package(self):
+        """A packed extension whose content script marks the pages it runs in."""
+        path = os.path.join(self.engine.directory, 'marker.xpi')
+        manifest = {'manifest_version': 3, 'name': 'Marker', 'version': '1.0',
+            'browser_specific_settings': {'gecko': {'id': 'marker@iroise.test'}},
+            'content_scripts': [{'matches': ['http://127.0.0.1/*'], 'js': ['mark.js']}]}
+        with zipfile.ZipFile(path, 'w') as package:
+            package.writestr('manifest.json', json.dumps(manifest))
+            package.writestr('mark.js', "document.documentElement.dataset.marked = 'yes';")
+        return path
+
+    def listed(self, predicate, timeout=30):
+        message = self.engine.wait_for('EXTENSIONS', lambda message: predicate(json.loads(message.text)), timeout)
+        return json.loads(message.text)
+
+    def marked(self):
+        self.engine.load(self.server.url('one.html'))
+        return self.engine.eval("document.documentElement.dataset.marked || ''") == 'yes'
+
+    def packages_kept(self):
+        return [name for _, _, names in os.walk(self.engine.home) for name in names if name.endswith('.xpi')]
+
+    def test_an_extension_is_installed_disabled_and_removed(self):
+        self.engine.send('EXTENSION_INSTALL', text=self.package(), view=0)
+        prompt = self.engine.wait_for('EXTENSION_PROMPT', timeout=30)
+        self.assertEqual(prompt.b, constant('EXTENSION_PROMPT_INSTALL'))
+        self.engine.send('EXTENSION_ANSWER', a=prompt.a, b=prompt.b, c=1, view=0)
+        installed = self.listed(lambda extensions: len(extensions) == 1)[0]
+        self.assertEqual((installed['name'], installed['enabled']), ('Marker', True))
+        self.assertTrue(self.marked(), 'the content script did not run')
+
+        self.engine.send('EXTENSION_SET_ENABLED', a=0, text=installed['id'], view=0)
+        self.listed(lambda extensions: len(extensions) == 1 and not extensions[0]['enabled'])
+        self.assertFalse(self.marked(), 'a disabled extension still ran')
+
+        self.engine.send('EXTENSION_REMOVE', text=installed['id'], view=0)
+        self.listed(lambda extensions: not extensions)
+        # NB: Upstream only marks it removed in a browser that does not own its profile (main.cpp).
+        self.assertEqual(self.packages_kept(), [])
+
+    def test_a_declined_extension_is_not_installed(self):
+        self.engine.send('EXTENSION_INSTALL', text=self.package(), view=0)
+        prompt = self.engine.wait_for('EXTENSION_PROMPT', timeout=30)
+        self.engine.send('EXTENSION_ANSWER', a=prompt.a, b=prompt.b, c=0, view=0)
+        self.listed(lambda extensions: not extensions)
 
 
 class Crashes(EngineTest):

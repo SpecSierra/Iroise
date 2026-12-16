@@ -38,6 +38,7 @@
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibURL/Parser.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/HelperProcess.h>
 #include <LibWebView/HeadlessWebView.h>
@@ -77,6 +78,13 @@ static Vector<String> phone_languages()
 class Application final : public WebView::Application {
     WEB_VIEW_APPLICATION(Application)
 
+public:
+    // What the app is asked or told about extensions. EmbeddedViews, which talks to the app, sets these.
+    Function<void(WebView::ExtensionInstallPrompt const&)> on_extension_install_prompt;
+    Function<void(WebView::ExtensionPermissionPrompt const&)> on_extension_permission_prompt;
+    Function<void(String const& title, String const& text)> on_extension_notice;
+    Function<void()> on_extensions_change;
+
 private:
     Application() = default;
 
@@ -88,6 +96,32 @@ private:
 
     // A new profile starts on the phone's language rather than English.
     virtual Vector<String> platform_preferred_languages() const override { return phone_languages(); }
+
+    virtual void extensions_did_change() override
+    {
+        if (on_extensions_change)
+            on_extensions_change();
+    }
+    // NB: Without an app to ask, upstream's answer stands: nothing is installed or granted.
+    virtual void show_extension_install_prompt(WebView::ExtensionInstallPrompt const& prompt) override
+    {
+        if (on_extension_install_prompt)
+            on_extension_install_prompt(prompt);
+        else
+            WebView::Application::show_extension_install_prompt(prompt);
+    }
+    virtual void show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const& prompt) override
+    {
+        if (on_extension_permission_prompt)
+            on_extension_permission_prompt(prompt);
+        else
+            WebView::Application::show_extension_permission_prompt(prompt);
+    }
+    virtual void show_extension_notice(String const& title, String const& text) override
+    {
+        if (on_extension_notice)
+            on_extension_notice(title, text);
+    }
 };
 
 // A HeadlessWebView already knows how to run a page without a toolkit. This one also hands its frames to the Silica
@@ -579,6 +613,7 @@ public:
     {
         m_host.on_message = [this](lb_embed_header const& header, StringView text) { handle(header, text); };
         apply_user_scripts();
+        connect_extensions();
     }
 
 private:
@@ -631,6 +666,91 @@ private:
         auto text = state.serialized();
 
         m_host.send_text(0, LB_EMBED_DOWNLOAD, text.bytes_as_string_view(), static_cast<i32>(download.id), status);
+    }
+
+    static JsonArray string_array(Vector<String> const& strings)
+    {
+        JsonArray array;
+        for (auto const& string : strings)
+            array.must_append(string);
+        return array;
+    }
+
+    void connect_extensions()
+    {
+        auto& application = static_cast<Application&>(WebView::Application::the());
+        // NB: Upstream deletes what the user removes only in a browser that owns its profile, which it takes one that
+        //     coordinates with other processes to be. The embedded engine does not, yet the profile is its alone.
+        Vector<String> warnings;
+        (void)WebView::Application::extension_registry().prepare_installed_for_start(WebView::ProfileOwnership::Owner, warnings);
+        for (auto const& warning : warnings)
+            warnln("iroise: installed extensions: {}", warning);
+
+        application.on_extensions_change = [this] { send_extensions(); };
+        application.on_extension_notice = [this](String const& title, String const& text) {
+            JsonObject notice;
+            notice.set("title"sv, title);
+            notice.set("text"sv, text);
+            auto serialized = notice.serialized();
+            m_host.send_text(0, LB_EMBED_EXTENSION_NOTICE, serialized.bytes_as_string_view());
+        };
+        application.on_extension_install_prompt = [this](WebView::ExtensionInstallPrompt const& prompt) {
+            auto groups = prompt.groups;
+            groups.extend(prompt.kept_groups);
+            JsonObject question;
+            question.set("title"sv, prompt.title);
+            question.set("version"sv, prompt.version_line);
+            question.set("intro"sv, prompt.intro);
+            question.set("notice"sv, prompt.notice);
+            send_extension_prompt(prompt.request_id, LB_EMBED_EXTENSION_PROMPT_INSTALL, move(question), groups);
+        };
+        application.on_extension_permission_prompt = [this](WebView::ExtensionPermissionPrompt const& prompt) {
+            JsonObject question;
+            question.set("title"sv, prompt.title);
+            question.set("intro"sv, prompt.intro);
+            send_extension_prompt(prompt.request_id, LB_EMBED_EXTENSION_PROMPT_PERMISSION, move(question), prompt.groups);
+        };
+    }
+
+    void send_extension_prompt(u64 request_id, lb_embed_extension_prompt kind, JsonObject question, Vector<WebView::ExtensionPermissionGroup> const& groups)
+    {
+        JsonArray list;
+        for (auto const& group : groups) {
+            JsonObject entry;
+            entry.set("heading"sv, group.heading);
+            entry.set("lines"sv, string_array(group.lines));
+            list.must_append(move(entry));
+        }
+        question.set("groups"sv, move(list));
+        auto serialized = question.serialized();
+        m_host.send_text(0, LB_EMBED_EXTENSION_PROMPT, serialized.bytes_as_string_view(), static_cast<i32>(request_id), kind);
+    }
+
+    void send_extensions()
+    {
+        auto& registry = WebView::Application::extension_registry();
+        JsonArray list;
+        for (auto const& extension : registry.installed()) {
+            if (extension.removed)
+                continue;
+            JsonObject entry;
+            entry.set("id"sv, extension.id);
+            entry.set("name"sv, extension.name);
+            entry.set("version"sv, extension.version);
+            entry.set("enabled"sv, extension.enabled);
+            entry.set("loaded"sv, extension.is_loaded);
+            JsonArray permissions;
+            if (auto groups = registry.installed_permissions(extension.id); !groups.is_error()) {
+                for (auto const& group : groups.value()) {
+                    for (auto const& line : group.lines)
+                        permissions.must_append(line);
+                }
+            }
+            entry.set("permissions"sv, move(permissions));
+            list.must_append(move(entry));
+        }
+        auto serialized = list.serialized();
+        m_host.send_text(0, LB_EMBED_EXTENSIONS, serialized.bytes_as_string_view());
     }
 
     void start_download(StringView url_text, WebView::IsPrivate is_private)
@@ -1284,6 +1404,32 @@ private:
         if (header.type == LB_EMBED_SET_BLOCKER_FILTERS) {
             m_app_filters = String::from_utf8_with_replacement_character(text);
             apply_custom_filters();
+            return;
+        }
+        if (header.type == LB_EMBED_EXTENSIONS_LIST) {
+            send_extensions();
+            return;
+        }
+        if (header.type == LB_EMBED_EXTENSION_INSTALL) {
+            WebView::Application::the().begin_extension_install(text);
+            return;
+        }
+        if (header.type == LB_EMBED_EXTENSION_SET_ENABLED) {
+            WebView::Application::the().set_installed_extension_enabled(text, header.a != 0);
+            send_extensions();
+            return;
+        }
+        if (header.type == LB_EMBED_EXTENSION_REMOVE) {
+            WebView::Application::the().remove_installed_extension(text);
+            send_extensions();
+            return;
+        }
+        if (header.type == LB_EMBED_EXTENSION_ANSWER) {
+            if (header.b == LB_EMBED_EXTENSION_PROMPT_INSTALL)
+                WebView::Application::the().answer_extension_install(static_cast<u64>(header.a), header.c != 0);
+            else
+                WebView::Application::the().answer_extension_permission_prompt(static_cast<u64>(header.a), header.c != 0);
+            send_extensions();
             return;
         }
         if (header.type == LB_EMBED_DOWNLOAD_START) {

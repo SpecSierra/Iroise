@@ -186,6 +186,15 @@ Page {
                 onClicked: pageStack.push("DownloadsPage.qml")
             }
 
+            SettingsLinkItem {
+                iconSource: Qt.resolvedUrl("../icons/icon-m-extension.svg")
+                //% "Extensions"
+                text: qsTrId("iroise-la-extensions")
+                //% "Add-ons that change how pages work"
+                description: qsTrId("iroise-la-extensions_description")
+                onClicked: pageStack.push("ExtensionsPage.qml")
+            }
+
             // Backed by the encrypted CredentialStore.
             SettingsLinkItem {
                 iconSource: "image://theme/icon-m-keys"

@@ -307,6 +307,24 @@ Page {
         }
     }
 
+    // An extension asks the user before it is installed or given more, from whatever page is showing.
+    Notice {
+        id: extensionNotice
+        duration: 4000
+    }
+    Connections {
+        target: Extensions
+        onPrompted: {
+            pageStack.completeAnimation()
+            pageStack.push(Qt.resolvedUrl("ExtensionPromptDialog.qml"),
+                           { "promptId": promptId, "kind": kind, "question": question })
+        }
+        onNotice: {
+            extensionNotice.text = title + ": " + text
+            extensionNotice.show()
+        }
+    }
+
     // Keep the web content out of the band of the screen the camera notch is
     // in, which NotchBand blacks out. The notch sits at the top of the
     // physical portrait screen, so after Silica rotates the page it is on a

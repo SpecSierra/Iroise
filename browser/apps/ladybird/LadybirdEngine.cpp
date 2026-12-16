@@ -7,6 +7,7 @@
 #include "LadybirdEngine.h"
 
 #include "DownloadModel.h"
+#include "ExtensionModel.h"
 #include "LadybirdGeolocation.h"
 #include "browserpaths.h"
 
@@ -388,6 +389,10 @@ void LadybirdEngine::receive()
             } else if (header.type == LB_EMBED_DOWNLOAD) {
                 size_t textLength = qMin(static_cast<size_t>(header.text_length), static_cast<size_t>(length) - sizeof(lb_embed_header));
                 DownloadModel::instance()->report(header.a, header.b, QByteArray(buffer.text, static_cast<int>(textLength)));
+            } else if (header.type == LB_EMBED_EXTENSIONS || header.type == LB_EMBED_EXTENSION_PROMPT
+                || header.type == LB_EMBED_EXTENSION_NOTICE) {
+                size_t textLength = qMin(static_cast<size_t>(header.text_length), static_cast<size_t>(length) - sizeof(lb_embed_header));
+                ExtensionModel::instance()->report(header, QByteArray(buffer.text, static_cast<int>(textLength)));
             } else if (header.type == LB_EMBED_GEOLOCATION_START) {
                 LadybirdGeolocation::instance()->start(header.a, header.b != 0);
             } else if (header.type == LB_EMBED_GEOLOCATION_STOP) {
