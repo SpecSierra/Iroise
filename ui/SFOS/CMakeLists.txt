@@ -29,13 +29,16 @@ foreach (helper IN ITEMS AudioServer Compositor ImageDecoder MediaServer VideoDe
     target_sources(iroiseengine PRIVATE "${LADYBIRD_SOURCE_DIR}/Services/${helper}/SandboxLinux.cpp")
 endforeach()
 target_sources(iroiseengine PRIVATE "${LADYBIRD_SOURCE_DIR}/Services/RendererSandboxLinux.cpp")
+# RequestServer is a Rust crate with the C++ around it in its executable.
+target_sources(iroiseengine PRIVATE "${LADYBIRD_SOURCE_DIR}/Services/RequestServer/SandboxLinux.cpp"
+    "${LADYBIRD_SOURCE_DIR}/Services/RequestServer/CertificateBundleLinux.cpp")
 target_include_directories(iroiseengine PRIVATE ${LADYBIRD_SOURCE_DIR} ${LADYBIRD_SOURCE_DIR}/Services)
 # What each process's own executable links (Services/*/CMakeLists.txt), except LibMain, whose main() is ours.
 target_link_libraries(iroiseengine PRIVATE
     LibWebView LibCore LibSandbox LibThreading LibFileSystem LibURL LibAudio LibMedia LibMediaCodecs LibUnicode
-    audioserverservice imagedecoderservice mediaserverservice requestserverservice
+    audioserverservice imagedecoderservice mediaserverservice requestserver_service
     videodecoderserverservice webcontentservice
-    OpenSSL::Crypto OpenSSL::SSL)
+    CURL::libcurl OpenSSL::Crypto OpenSSL::SSL mimalloc)
 # Upstream fails the configuration when anything but the Compositor reaches Skia (check_skia_confinement.cmake). The
 # one executable must link it for its Compositor role; the check walks only plain target names, so this one goes
 # through a generator expression.

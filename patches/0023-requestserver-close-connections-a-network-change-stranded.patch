@@ -51,7 +51,7 @@ index 1776763ccf..5cfd89b03b 100644
  // NB: This is no `OffsetOption`, as it says how many bytes libcurl reads through the pointer of `CURLOPT_POSTFIELDS`.
  pub const CURLOPT_POSTFIELDSIZE_LARGE: c_int = 30120;
 diff --git a/Services/RequestServer/Rust/src/lib.rs b/Services/RequestServer/Rust/src/lib.rs
-index b527b083fc..de50d800fc 100644
+index b527b083fc..8df4dd156c 100644
 --- a/Services/RequestServer/Rust/src/lib.rs
 +++ b/Services/RequestServer/Rust/src/lib.rs
 @@ -26,6 +26,7 @@ mod curl;
@@ -62,12 +62,22 @@ index b527b083fc..de50d800fc 100644
  mod network_usage;
  mod openssl;
  mod openssl_sys;
+@@ -337,6 +338,9 @@ mod entry {
+ 
+         // NB: The sandbox goes in before the runtime starts its threads, since Landlock only confines threads that
+         //     start after it is applied.
++        // Iroise, patches/0023.
++        crate::network_change::open_watch_socket();
++
+         apply_sandbox(ffi_options, &substituted_files, disk_cache_directory.as_deref())?;
+ 
+         // SAFETY: The caller promises that the bytes are readable.
 diff --git a/Services/RequestServer/Rust/src/network_change.rs b/Services/RequestServer/Rust/src/network_change.rs
 new file mode 100644
-index 0000000000..f44f6c4b92
+index 0000000000..5d74ca1011
 --- /dev/null
 +++ b/Services/RequestServer/Rust/src/network_change.rs
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,321 @@
 +/*
 + * Copyright (c) 2026, the Iroise authors
 + *
@@ -81,7 +91,7 @@ index 0000000000..f44f6c4b92
 +//! connection that the server closed.
 +
 +#[cfg(target_os = "linux")]
-+pub use linux::{close_socket, open_socket, watch_for_network_changes};
++pub use linux::{close_socket, open_socket, open_watch_socket, watch_for_network_changes};
 +
 +#[cfg(target_os = "linux")]
 +mod linux {
@@ -103,6 +113,9 @@ index 0000000000..f44f6c4b92
 +
 +    /// A change comes as a burst of messages; the connections are looked at once it has settled.
 +    const SETTLE_DELAY: Duration = Duration::from_millis(300);
++
++    /// The netlink socket, from before the sandbox is applied until the runtime takes it over.
++    static WATCH_SOCKET: Mutex<Option<OwnedFd>> = Mutex::new(None);
 +
 +    static SOCKETS_OF_CURL: Mutex<Option<HashSet<c_int>>> = Mutex::new(None);
 +
@@ -302,9 +315,9 @@ index 0000000000..f44f6c4b92
 +        while unsafe { libc::recv(fd.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len(), 0) } > 0 {}
 +    }
 +
-+    /// Has the thread's runtime watch the kernel's routing messages, and close the stranded connections after each
-+    /// burst of them.
-+    pub fn watch_for_network_changes() {
++    /// Opens the socket that the kernel's routing messages arrive on. Called before the sandbox is applied, which may
++    /// leave `bind` to a broker that only knows paths.
++    pub fn open_watch_socket() {
 +        // SAFETY: Plain system call.
 +        let raw = unsafe {
 +            libc::socket(
@@ -344,6 +357,14 @@ index 0000000000..f44f6c4b92
 +            eprintln!("RequestServer: cannot watch for network changes: {}", std::io::Error::last_os_error());
 +            return;
 +        }
++        *WATCH_SOCKET.lock().unwrap_or_else(PoisonError::into_inner) = Some(fd);
++    }
++
++    /// Has the thread's runtime watch those messages, and close the stranded connections after each burst of them.
++    pub fn watch_for_network_changes() {
++        let Some(fd) = WATCH_SOCKET.lock().unwrap_or_else(PoisonError::into_inner).take() else {
++            return;
++        };
 +        // SAFETY: The descriptor is an `OwnedFd` that the `AsyncFd` owns, so it stays open and the same one for as long.
 +        let Ok(watched) = (unsafe { AsyncFd::register(fd) }) else {
 +            return;
@@ -372,6 +393,9 @@ index 0000000000..f44f6c4b92
 +        });
 +    }
 +}
++
++#[cfg(not(target_os = "linux"))]
++pub fn open_watch_socket() {}
 +
 +#[cfg(not(target_os = "linux"))]
 +pub fn watch_for_network_changes() {}
