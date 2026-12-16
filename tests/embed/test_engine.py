@@ -11,7 +11,7 @@ import time
 import unittest
 import zipfile
 
-from embed import Engine, Server, page
+from embed import Engine, Server, constant, page
 
 
 class EngineTest(unittest.TestCase):
@@ -232,8 +232,12 @@ class Extensions(EngineTest):
         self.engine.send('EXTENSION_ANSWER', a=prompt.a, b=prompt.b, c=1, view=0)
         return self.listed(lambda extensions: len(extensions) == 1 and extensions[0]['loaded'])[0]
 
+    loads = 0
+
     def marked(self):
-        self.engine.load(self.server.url('one.html'))
+        # NB: An address of its own each time: the engine only reports an address that changed, which load() waits for.
+        self.loads += 1
+        self.engine.load(self.server.url(f'one.html?{self.loads}'))
         return self.engine.eval("document.documentElement.dataset.marked || ''") == 'yes'
 
     def packages_kept(self):
