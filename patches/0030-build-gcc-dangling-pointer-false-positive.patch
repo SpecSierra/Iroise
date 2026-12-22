@@ -1,8 +1,8 @@
 diff --git a/Meta/CMake/compile_options.cmake b/Meta/CMake/compile_options.cmake
-index 01375c57ce..28761e31a9 100644
+index dc0dc9e476..409934c16e 100644
 --- a/Meta/CMake/compile_options.cmake
 +++ b/Meta/CMake/compile_options.cmake
-@@ -159,6 +159,10 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+@@ -167,6 +167,10 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
  
      # FIXME: This warning seems useful but has too many false positives with GCC 13.
      add_cxx_only_compile_options(-Wno-dangling-reference)

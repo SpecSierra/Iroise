@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibAudio/Rust/src/client_connection.rs b/Libraries/LibAudio/Rust/src/client_connection.rs
-index 0c42b1c522..a1d9ad8c01 100644
+index b8e9d626eb..8959380f6f 100644
 --- a/Libraries/LibAudio/Rust/src/client_connection.rs
 +++ b/Libraries/LibAudio/Rust/src/client_connection.rs
-@@ -23,7 +23,10 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
+@@ -24,7 +24,10 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
  use std::thread::JoinHandle;
  
  // The ring only has to cover the pump's cadence; the device's own buffer spends the rest of a stream's budget.

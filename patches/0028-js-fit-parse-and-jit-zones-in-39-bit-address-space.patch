@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibJS/JIT/Rust/src/scratch.rs b/Libraries/LibJS/JIT/Rust/src/scratch.rs
-index 75828993da..51b29fab86 100644
+index e53fd98543..3e40a8429e 100644
 --- a/Libraries/LibJS/JIT/Rust/src/scratch.rs
 +++ b/Libraries/LibJS/JIT/Rust/src/scratch.rs
 @@ -38,6 +38,12 @@ impl Default for Scratch {
@@ -14,7 +14,7 @@ index 75828993da..51b29fab86 100644
 +#[cfg(not(all(target_arch = "aarch64", not(target_os = "macos"))))]
  const ZONE_LIMIT: usize = 1 << 34;
  
- impl Scratch {
+ /// The most bytes of memory that each zone keeps for the next compile of the thread. A compile that needs more takes
 diff --git a/Libraries/LibJS/Rust/src/work_zone.rs b/Libraries/LibJS/Rust/src/work_zone.rs
 index a2669c36b2..ab96ce06ce 100644
 --- a/Libraries/LibJS/Rust/src/work_zone.rs

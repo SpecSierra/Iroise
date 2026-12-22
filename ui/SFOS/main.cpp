@@ -678,6 +678,8 @@ public:
 
 private:
     virtual void did_resize(Gfx::IntSize size) override { m_on_size(size); }
+    // NB: The app shows the popup as soon as it is made (create_popup), so there is nothing left to show.
+    virtual void did_become_ready_to_show() override { }
 
     NonnullOwnPtr<PresentedWebView> m_view;
     Function<void(Gfx::IntSize)> m_on_size;
@@ -1085,7 +1087,7 @@ private:
             auto total = total_match_count.has_value() ? static_cast<i32>(*total_match_count) : -1;
             m_host.send_numbers(id, LB_EMBED_FIND_RESULT, total == 0 ? 0 : static_cast<i32>(current_match_index) + 1, total);
         };
-        view->on_request_select_dropdown = [this, id](u64 request_id, Gfx::IntPoint, i32, float, Vector<Web::HTML::SelectItem> items) {
+        view->on_request_select_dropdown = [this, id](u64 request_id, Gfx::IntRect, float, Vector<Web::HTML::SelectItem> items) {
             m_select_requests.set(id, request_id);
             JsonArray options;
             auto add_option = [&](Web::HTML::SelectItemOption const& option) {

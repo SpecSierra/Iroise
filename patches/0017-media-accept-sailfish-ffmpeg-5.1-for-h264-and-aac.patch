@@ -1,5 +1,5 @@
 diff --git a/Libraries/LibMediaCodecs/FFmpeg/FFmpegFunctions.h b/Libraries/LibMediaCodecs/FFmpeg/FFmpegFunctions.h
-index 9364eb5793..ab345edfed 100644
+index ac6391298b..d972cb48b4 100644
 --- a/Libraries/LibMediaCodecs/FFmpeg/FFmpegFunctions.h
 +++ b/Libraries/LibMediaCodecs/FFmpeg/FFmpegFunctions.h
 @@ -18,9 +18,11 @@

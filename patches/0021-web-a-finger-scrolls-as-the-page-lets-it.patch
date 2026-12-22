@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWeb/DOM/Element.cpp b/Libraries/LibWeb/DOM/Element.cpp
-index cf78f181ea..1c03c3d408 100644
+index 4eeaa0f4ba..544c688ae3 100644
 --- a/Libraries/LibWeb/DOM/Element.cpp
 +++ b/Libraries/LibWeb/DOM/Element.cpp
-@@ -1149,8 +1149,42 @@ static void apply_display_contents_style_to_text_boxes(Element& element, CSS::Re
+@@ -1151,8 +1151,42 @@ static void apply_display_contents_style_to_text_boxes(Element& element, CSS::Re
          Layout::RustFFI::render_state_reinherit_display_contents_text(arena->host(), element.style_node_id().value());
  }
  
@@ -42,14 +42,14 @@ index cf78f181ea..1c03c3d408 100644
  void Element::apply_computed_style_to_layout_node_if_needed(Layout::BegunRead const& read, CSS::RequiredInvalidationAfterStyleChange const& invalidation)
  {
 +    update_restricts_touch_panning();
-     auto* layout_node = unsafe_layout_node(read);
      if (invalidation.needs_layout_tree_rebuild()) {
          // NB: A build of only the pseudo-elements of a `display: contents` element keeps the boxes of its texts, which
+         //     take its new style as they do where nothing is built again.
 diff --git a/Libraries/LibWeb/DOM/Element.h b/Libraries/LibWeb/DOM/Element.h
-index ac36b86363..37621ecd47 100644
+index 5bc5f2b2f2..ecf4be4075 100644
 --- a/Libraries/LibWeb/DOM/Element.h
 +++ b/Libraries/LibWeb/DOM/Element.h
-@@ -900,6 +900,7 @@ private:
+@@ -886,6 +886,7 @@ private:
      PseudoElementData const* pseudo_element_data() const;
  
      void apply_computed_style_to_layout_node_if_needed(Layout::BegunRead const& read, CSS::RequiredInvalidationAfterStyleChange const&);
@@ -57,7 +57,7 @@ index ac36b86363..37621ecd47 100644
      void apply_computed_pseudo_element_styles_to_layout_nodes_if_needed(Layout::BegunRead const& read, CSS::RequiredInvalidationAfterStyleChange const&);
      void update_anchor_name_registry(CSS::ComputedValues const* old_computed_values, CSS::ComputedValues const& new_computed_values);
      void replace_installed_style(Layout::BegunRead const&, CSS::InstalledStyle);
-@@ -929,9 +930,11 @@ private:
+@@ -914,9 +915,11 @@ private:
      friend struct RustAttributeHooks;
      friend struct RustElementObjectHooks;
      friend class RustDOMHooks;
@@ -70,10 +70,10 @@ index ac36b86363..37621ecd47 100644
      bool m_style_depends_on_viewport_metrics : 1 { false };
      bool m_style_uses_custom_function : 1 { false };
 diff --git a/Libraries/LibWeb/DOM/Node.cpp b/Libraries/LibWeb/DOM/Node.cpp
-index 9d8590e836..334a6d7ccf 100644
+index ec216c2432..b7668e5fdb 100644
 --- a/Libraries/LibWeb/DOM/Node.cpp
 +++ b/Libraries/LibWeb/DOM/Node.cpp
-@@ -1572,6 +1572,12 @@ static bool is_root_wheel_event_target(Node const& node)
+@@ -1568,6 +1568,12 @@ static bool is_root_wheel_event_target(Node const& node)
      return &node == document.body();
  }
  
@@ -86,7 +86,7 @@ index 9d8590e836..334a6d7ccf 100644
  bool Node::update_inside_blocking_wheel_event_handler_state()
  {
      bool const was_inside_blocking_wheel_event_handler = m_core.cpp_flags.inside_blocking_wheel_event_handler;
-@@ -1585,7 +1591,7 @@ bool Node::update_inside_blocking_wheel_event_handler_state()
+@@ -1581,7 +1587,7 @@ bool Node::update_inside_blocking_wheel_event_handler_state()
          m_core.cpp_flags.inside_blocking_wheel_event_handler = parent->inside_blocking_wheel_event_handler();
      }
  
@@ -96,10 +96,10 @@ index 9d8590e836..334a6d7ccf 100644
  
      bool const flipped = was_inside_blocking_wheel_event_handler != m_core.cpp_flags.inside_blocking_wheel_event_handler;
 diff --git a/Libraries/LibWeb/DOM/Node.h b/Libraries/LibWeb/DOM/Node.h
-index fb97822d89..1853ee4c3c 100644
+index da953b2f5a..700dfc7374 100644
 --- a/Libraries/LibWeb/DOM/Node.h
 +++ b/Libraries/LibWeb/DOM/Node.h
-@@ -380,6 +380,9 @@ public:
+@@ -378,6 +378,9 @@ public:
      void set_has_assigned_slot(Badge<SlottableMixin>, bool value) { m_core.cpp_flags.has_assigned_slot = value; }
  
      bool inside_blocking_wheel_event_handler() const { return m_core.cpp_flags.inside_blocking_wheel_event_handler; }
@@ -110,10 +110,10 @@ index fb97822d89..1853ee4c3c 100644
      void update_inside_blocking_wheel_event_handler_state_for_subtree();
  
 diff --git a/Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp b/Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp
-index c35bb09894..6feb29fd6e 100644
+index c34d353c87..ac8ce531d6 100644
 --- a/Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp
 +++ b/Libraries/LibWeb/HTML/EventLoop/EventLoop.cpp
-@@ -620,9 +620,11 @@ void EventLoop::process_input_events() const
+@@ -609,9 +609,11 @@ void EventLoop::process_input_events() const
              root->event_handler().set_handling_outdated_input(input_is_outdated);
              auto const* handled_mouse_event = event.event.get_pointer<Web::MouseEvent>();
              root->event_handler().set_handling_input_event_id(handled_mouse_event ? handled_mouse_event->id : 0);
@@ -126,7 +126,7 @@ index c35bb09894..6feb29fd6e 100644
  
              Optional<RemoteInputEventTarget> remote_target;
 diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
-index bfc6db6725..463f0ab641 100644
+index 0bf9f3edef..4c7f32add1 100644
 --- a/Libraries/LibWeb/Page/EventHandler.cpp
 +++ b/Libraries/LibWeb/Page/EventHandler.cpp
 @@ -18,12 +18,14 @@
@@ -143,19 +143,18 @@ index bfc6db6725..463f0ab641 100644
 +#include <LibWeb/DOM/AbstractElement.h>
  #include <LibWeb/DOM/DOMEventListener.h>
  #include <LibWeb/DOM/Document.h>
- #include <LibWeb/DOM/EditingHostManager.h>
-@@ -1029,7 +1031,9 @@ static Vector<Web::AsyncScrollNodeStableID> wheel_scroll_chain_from(Layout::Node
- 
- EventResult EventHandler::handle_mousewheel(CSSPixelPoint visual_viewport_position, CSSPixelPoint screen_position, u32 button, u32 buttons, u32 modifiers, double wheel_delta_x, double wheel_delta_y, double wheel_tick_120ths_x, double wheel_tick_120ths_y, Web::WheelDeltaPrecision wheel_delta_precision, Web::ScrollGesturePhase scroll_gesture_phase, bool async_scroll_performed_default_action, Optional<AsyncScrollOperation>* async_scroll_operation, Optional<RemoteInputEventTarget>* remote_target, Optional<Web::WheelGestureMark> wheel_gesture_mark)
+ #include <LibWeb/DOM/Element.h>
+@@ -1005,7 +1007,8 @@ EventResult EventHandler::handle_mousewheel(CSSPixelPoint visual_viewport_positi
  {
--    record_last_known_mouse_position(visual_viewport_position, screen_position, buttons, modifiers);
+     // Don't consider the mouse within the viewport if an enter event hasn't occurred. This prevents elements being
+     // hovered while the window is inactive on macOS.
+-    if (m_last_known_mouse_visual_viewport_position.has_value())
 +    // NB: A finger's step leaves no pointer behind to hover what scrolls under it (Iroise, patches/0021).
-+    if (!m_navigable->page().handling_touch_scroll())
-+        record_last_known_mouse_position(visual_viewport_position, screen_position, buttons, modifiers);
++    if (m_last_known_mouse_visual_viewport_position.has_value() && !m_navigable->page().handling_touch_scroll())
+         record_last_known_mouse_position(visual_viewport_position, screen_position, buttons, modifiers);
  
      if (should_ignore_device_input_event())
-         return EventResult::Dropped;
-@@ -1227,8 +1231,13 @@ EventResult EventHandler::handle_mousewheel(CSSPixelPoint visual_viewport_positi
+@@ -1199,8 +1202,13 @@ EventResult EventHandler::handle_mousewheel(CSSPixelPoint visual_viewport_positi
      // rotation, so no wheel event goes to the page for it. A page could otherwise take one for the start of a scroll,
      // and handle the pinch that follows it as if it were part of that scroll.
      bool moves_along_an_axis = wheel_delta_x != 0 || wheel_delta_y != 0;
@@ -171,7 +170,7 @@ index bfc6db6725..463f0ab641 100644
          if (dispatch_result == EventResult::Accepted)
              record_input_routing(InputRoutingDecision::DispatchedWheelEvent, {}, wheel_event_target_node);
          else if (dispatch_result == EventResult::Cancelled)
-@@ -3513,6 +3522,33 @@ void EventHandler::update_pointer_hover(Layout::BegunRead const& read, PointerSt
+@@ -3288,6 +3296,33 @@ void EventHandler::update_pointer_hover(Layout::BegunRead const& read, PointerSt
          dispatch(boundary, UIEvents::EventNames::pointerenter, previous, false);
  }
  
@@ -205,7 +204,7 @@ index bfc6db6725..463f0ab641 100644
  // https://w3c.github.io/touch-events/#touchevent-interface
  bool EventHandler::dispatch_touch_event(PointerState& pointer, DOM::Node& target, Utf16FlyString const& name, MouseEventCoordinates const& coordinates, CSSPixelPoint screen_position)
  {
-@@ -3562,10 +3598,27 @@ bool EventHandler::dispatch_touch_event(PointerState& pointer, DOM::Node& target
+@@ -3337,10 +3372,27 @@ bool EventHandler::dispatch_touch_event(PointerState& pointer, DOM::Node& target
                  break;
              }
          }
@@ -235,10 +234,10 @@ index bfc6db6725..463f0ab641 100644
  
  // Whether a mouse press is going on in this document or in a same-process document nested in it.
 diff --git a/Libraries/LibWeb/Page/Page.cpp b/Libraries/LibWeb/Page/Page.cpp
-index 81f3758694..816f67cb11 100644
+index ada79ec84a..baa37e6577 100644
 --- a/Libraries/LibWeb/Page/Page.cpp
 +++ b/Libraries/LibWeb/Page/Page.cpp
-@@ -722,6 +722,23 @@ EventResult Page::handle_pinch_event(HTML::LocalNavigable& root, PinchEvent cons
+@@ -817,6 +817,23 @@ EventResult Page::handle_pinch_event(HTML::LocalNavigable& root, PinchEvent cons
      return root.event_handler().handle_pinch_event(device_to_css_point(event.position), event, remote_target);
  }
  
@@ -263,10 +262,10 @@ index 81f3758694..816f67cb11 100644
  {
      PinchEvent event {
 diff --git a/Libraries/LibWeb/Page/Page.h b/Libraries/LibWeb/Page/Page.h
-index e824081da6..b9429b774b 100644
+index 5b60634052..c02932fc8f 100644
 --- a/Libraries/LibWeb/Page/Page.h
 +++ b/Libraries/LibWeb/Page/Page.h
-@@ -252,6 +252,24 @@ public:
+@@ -255,6 +255,24 @@ public:
      EventResult handle_drag_and_drop_event(HTML::LocalNavigable& root, DragEvent::Type, DevicePixelPoint, DevicePixelPoint screen_position, unsigned button, unsigned buttons, unsigned modifiers, Vector<HTML::SelectedFile> files);
      EventResult handle_pinch_event(HTML::LocalNavigable& root, PinchEvent const&, Optional<RemoteInputEventTarget>* remote_target);
  
@@ -291,10 +290,10 @@ index e824081da6..b9429b774b 100644
      EventResult handle_mouseup(DevicePixelPoint, DevicePixelPoint screen_position, unsigned button, unsigned buttons, unsigned modifiers);
      EventResult handle_mousedown(DevicePixelPoint, DevicePixelPoint screen_position, unsigned button, unsigned buttons, unsigned modifiers, int click_count);
      EventResult handle_mousemove(DevicePixelPoint, DevicePixelPoint screen_position, unsigned buttons, unsigned modifiers);
-@@ -721,6 +739,13 @@ private:
-     // a child navigable. Retain the interaction owner separately from focus to clear its non-DOM input state.
+@@ -733,6 +751,13 @@ private:
      GC::Weak<HTML::LocalNavigable> m_mouse_event_tracking_navigable;
      CSSPixelPoint m_locked_pointer_movement;
+     bool m_is_handling_background_tab_click { false };
 +
 +    bool m_handling_touch_scroll { false };
 +    bool m_touch_prevents_scrolling { false };
@@ -331,53 +330,54 @@ index e39821a97e..6d392313cd 100644
      }
      return false;
 diff --git a/Libraries/LibWeb/Rust/src/dom/event_listeners.rs b/Libraries/LibWeb/Rust/src/dom/event_listeners.rs
-index 93dbbdcc69..d54f7bf8d6 100644
+index 49447c5d2a..18baf2e396 100644
 --- a/Libraries/LibWeb/Rust/src/dom/event_listeners.rs
 +++ b/Libraries/LibWeb/Rust/src/dom/event_listeners.rs
-@@ -512,10 +512,11 @@ fn event_listener_list_change_steps(target: EventTargetRef, listener: EventListe
-     }
+@@ -478,7 +478,10 @@ fn event_listener_list_change_steps(target: EventTargetRef, listener: EventListe
      let fields = listener.fields();
-     let event_type = &listener_type(fields);
--    // NB: The compositor watches keyboard listeners, and wheel listeners that are not passive.
-+    // NB: The compositor watches keyboard listeners, and wheel listeners that are not passive. So do touch listeners
-+    //     that are not passive, which can stop the scroll of a finger (Iroise, patches/0021).
-     if is_one_of(event_type, &["keydown", "keypress"]) {
-         steps |= LISTENER_LIST_CHANGE_KEYBOARD_SCROLL;
--    } else if fields.passive() != Some(true) && is_one_of(event_type, &["wheel", "mousewheel"]) {
-+    } else if fields.passive() != Some(true) && is_one_of(event_type, &["wheel", "mousewheel", "touchstart", "touchmove"]) {
-         steps |= LISTENER_LIST_CHANGE_BLOCKING_WHEEL;
-     } else if added
-         && is_one_of(
-@@ -928,7 +929,7 @@ pub unsafe extern "C" fn rust_dom_event_listener_list_has(
-                 fields.passive() != Some(true) && is_one_of(&listener_type(fields), &["keydown", "keypress"])
-             }
-             EventListenerQuery::BlockingWheel => {
--                fields.passive() != Some(true) && is_one_of(&listener_type(fields), &["wheel", "mousewheel"])
-+                fields.passive() != Some(true) && is_one_of(&listener_type(fields), &["wheel", "mousewheel", "touchstart", "touchmove"])
+     let type_steps = match fields.type_raw() {
+         fly_string_raw!("keydown") | fly_string_raw!("keypress") => LISTENER_LIST_CHANGE_KEYBOARD_SCROLL,
+-        fly_string_raw!("wheel") | fly_string_raw!("mousewheel") if fields.passive() != Some(true) => {
++        // NB: Touch listeners that are not passive can stop the scroll of a finger (Iroise, patches/0021).
++        fly_string_raw!("wheel") | fly_string_raw!("mousewheel") | fly_string_raw!("touchstart") | fly_string_raw!("touchmove")
++            if fields.passive() != Some(true) =>
++        {
+             LISTENER_LIST_CHANGE_BLOCKING_WHEEL
+         }
+         fly_string_raw!("animationcancel")
+@@ -886,7 +889,10 @@ pub unsafe extern "C" fn rust_dom_event_listener_list_has(
+                 fields.passive() != Some(true)
+                     && matches!(
+                         fields.type_raw(),
+-                        fly_string_raw!("wheel") | fly_string_raw!("mousewheel")
++                        fly_string_raw!("wheel")
++                            | fly_string_raw!("mousewheel")
++                            | fly_string_raw!("touchstart")
++                            | fly_string_raw!("touchmove")
+                     )
              }
          }
-     })
 diff --git a/Libraries/LibWebCommon/Page/InputEvent.cpp b/Libraries/LibWebCommon/Page/InputEvent.cpp
-index 56fee08a61..1ce458e1ab 100644
+index 5d20d7664c..f227423d9d 100644
 --- a/Libraries/LibWebCommon/Page/InputEvent.cpp
 +++ b/Libraries/LibWebCommon/Page/InputEvent.cpp
 @@ -33,7 +33,7 @@ KeyEvent KeyEvent::clone_without_browser_data() const
  
  MouseEvent MouseEvent::clone_without_browser_data() const
  {
--    return { type, position, screen_position, button, buttons, modifiers, wheel_delta_x, wheel_delta_y, wheel_tick_120ths_x, wheel_tick_120ths_y, wheel_delta_precision, scroll_gesture_phase, click_count, nullptr, async_scroll_performed_default_action, id, scrollbar_dragged_by_compositor, pointer_data, wheel_gesture_mark, locked_pointer_movement };
-+    return { type, position, screen_position, button, buttons, modifiers, wheel_delta_x, wheel_delta_y, wheel_tick_120ths_x, wheel_tick_120ths_y, wheel_delta_precision, scroll_gesture_phase, click_count, nullptr, async_scroll_performed_default_action, id, scrollbar_dragged_by_compositor, pointer_data, wheel_gesture_mark, locked_pointer_movement, is_touch_scroll };
+-    return { type, position, screen_position, button, buttons, modifiers, wheel_delta_x, wheel_delta_y, wheel_tick_120ths_x, wheel_tick_120ths_y, wheel_delta_precision, scroll_gesture_phase, click_count, nullptr, async_scroll_performed_default_action, id, scrollbar_dragged_by_compositor, pointer_data, wheel_gesture_mark, locked_pointer_movement, ends_middle_button_scroll };
++    return { type, position, screen_position, button, buttons, modifiers, wheel_delta_x, wheel_delta_y, wheel_tick_120ths_x, wheel_tick_120ths_y, wheel_delta_precision, scroll_gesture_phase, click_count, nullptr, async_scroll_performed_default_action, id, scrollbar_dragged_by_compositor, pointer_data, wheel_gesture_mark, locked_pointer_movement, ends_middle_button_scroll, is_touch_scroll };
  }
  
  }
 diff --git a/Libraries/LibWebCommon/Page/InputEvent.h b/Libraries/LibWebCommon/Page/InputEvent.h
-index 30a992c86e..0cb9e2144d 100644
+index 526ba14c87..7ba27f595d 100644
 --- a/Libraries/LibWebCommon/Page/InputEvent.h
 +++ b/Libraries/LibWebCommon/Page/InputEvent.h
-@@ -205,6 +205,9 @@ struct WEBCOMMON_API MouseEvent {
-     // and goes to the pointer-lock target of the page that holds the lock, or nowhere once that lock ended, but for the
+@@ -206,6 +206,9 @@ struct WEBCOMMON_API MouseEvent {
      // release of a button, which the page still hears of.
      Optional<Gfx::FloatPoint> locked_pointer_movement {};
+     bool ends_middle_button_scroll { false };
 +    // A wheel step that a finger scrolls (Iroise, patches/0021): it fires no wheel event, and the page's touch events
 +    // and touch-action decide it.
 +    bool is_touch_scroll { false };
@@ -385,25 +385,25 @@ index 30a992c86e..0cb9e2144d 100644
  
  struct WEBCOMMON_API PinchEvent {
 diff --git a/Libraries/LibWebCommon/Page/InputEvent.ipc b/Libraries/LibWebCommon/Page/InputEvent.ipc
-index 9a12fa94fd..f065adac1a 100644
+index 09f9dcde86..6473d26d17 100644
 --- a/Libraries/LibWebCommon/Page/InputEvent.ipc
 +++ b/Libraries/LibWebCommon/Page/InputEvent.ipc
-@@ -108,6 +108,7 @@ struct Web::MouseEvent {
-     Web::PointerInputData pointer_data;
+@@ -109,6 +109,7 @@ struct Web::MouseEvent {
      Optional<Web::WheelGestureMark> wheel_gesture_mark;
      Optional<Gfx::FloatPoint> locked_pointer_movement;
+     bool ends_middle_button_scroll;
 +    bool is_touch_scroll;
  }
  
  [ExistingCpp]
 diff --git a/Services/Compositor/Rust/src/scroll_fling_controller.rs b/Services/Compositor/Rust/src/scroll_fling_controller.rs
-index 7fd22775b6..79c87bb27b 100644
+index 27c4afd275..8d026302b2 100644
 --- a/Services/Compositor/Rust/src/scroll_fling_controller.rs
 +++ b/Services/Compositor/Rust/src/scroll_fling_controller.rs
-@@ -149,6 +149,8 @@ impl ScrollFlingController {
-             pointer_data: PointerInputData { properties: None },
+@@ -150,6 +150,8 @@ impl ScrollFlingController {
              wheel_gesture_mark: active.wheel_gesture_mark.clone(),
              locked_pointer_movement: None,
+             ends_middle_button_scroll: false,
 +            // A fling's steps scroll in the Compositor; the page is not asked about each of them.
 +            is_touch_scroll: false,
          }

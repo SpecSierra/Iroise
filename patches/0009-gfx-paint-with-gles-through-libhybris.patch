@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibGfx/CMakeLists.txt b/Libraries/LibGfx/CMakeLists.txt
-index ccef5afbed..4b60c044b0 100644
+index b1dc6156ad..b298da1b83 100644
 --- a/Libraries/LibGfx/CMakeLists.txt
 +++ b/Libraries/LibGfx/CMakeLists.txt
-@@ -60,6 +60,10 @@ if (HAS_VULKAN)
+@@ -58,6 +58,10 @@ if (HAS_VULKAN)
      endif()
  endif()
  
@@ -13,7 +13,7 @@ index ccef5afbed..4b60c044b0 100644
  if (HAS_FONTCONFIG)
      list(APPEND SOURCES Font/GlobalFontConfig.cpp Font/SystemFontMatcherFontconfig.cpp)
  elseif (APPLE)
-@@ -113,6 +117,12 @@ if (WIN32)
+@@ -111,6 +115,12 @@ if (WIN32)
      ladybird_delay_load(LibGfx dwrite.dll)
  endif()
  
@@ -492,12 +492,12 @@ index 24ab5c54f7..68edf7a585 100644
  };
  
 diff --git a/Libraries/LibGfx/SharedImage.h b/Libraries/LibGfx/SharedImage.h
-index 61fd4144e4..02f8b97139 100644
+index a53a08c7ba..43d3dba49c 100644
 --- a/Libraries/LibGfx/SharedImage.h
 +++ b/Libraries/LibGfx/SharedImage.h
-@@ -32,6 +32,11 @@ struct WindowsD3DHandle {
- };
- #endif
+@@ -24,6 +24,11 @@ namespace Gfx {
+ 
+ class SharedImageBuffer;
  
 +// Shared images that travel between processes as Linux dma-bufs.
 +#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_GLES_HYBRIS)
@@ -508,7 +508,7 @@ index 61fd4144e4..02f8b97139 100644
  struct VulkanImage;
  SharedImage duplicate_shared_image(VulkanImage const&);
 diff --git a/Libraries/LibGfx/SharedImageBuffer.cpp b/Libraries/LibGfx/SharedImageBuffer.cpp
-index def9180e62..e2eaf4e862 100644
+index b93fa2104a..dfd1e2ab31 100644
 --- a/Libraries/LibGfx/SharedImageBuffer.cpp
 +++ b/Libraries/LibGfx/SharedImageBuffer.cpp
 @@ -7,7 +7,7 @@
@@ -538,7 +538,7 @@ index def9180e62..e2eaf4e862 100644
  SharedImageBuffer::SharedImageBuffer(RefPtr<Bitmap> bitmap, LinuxDmaBufHandle&& dmabuf)
      : m_linux_dmabuf_handle(move(dmabuf))
      , m_bitmap(move(bitmap))
-@@ -121,7 +121,7 @@ ErrorOr<SharedImageBuffer> SharedImageBuffer::import_from_shared_image(SharedIma
+@@ -114,7 +114,7 @@ ErrorOr<SharedImageBuffer> SharedImageBuffer::import_from_shared_image(SharedIma
              return SharedImageBuffer(*shareable_bitmap.bitmap());
          },
          [](LinuxDmaBufHandle& dmabuf) -> SharedImageBuffer {
@@ -548,7 +548,7 @@ index def9180e62..e2eaf4e862 100644
              if (dmabuf.modifier != DRM_FORMAT_MOD_LINEAR)
                  return SharedImageBuffer(nullptr, move(dmabuf));
 diff --git a/Libraries/LibGfx/SharedImageBuffer.h b/Libraries/LibGfx/SharedImageBuffer.h
-index f7684b7b21..04a82f8c5a 100644
+index 8f1d3bea1b..ede843e3d4 100644
 --- a/Libraries/LibGfx/SharedImageBuffer.h
 +++ b/Libraries/LibGfx/SharedImageBuffer.h
 @@ -47,7 +47,7 @@ public:
@@ -558,9 +558,9 @@ index f7684b7b21..04a82f8c5a 100644
 -#elif defined(USE_VULKAN_DMABUF_IMAGES)
 +#elif defined(USE_LINUX_DMABUF_SHARED_IMAGES)
      LinuxDmaBufHandle const* linux_dmabuf_handle() const { return m_linux_dmabuf_handle.has_value() ? &m_linux_dmabuf_handle.value() : nullptr; }
- #elif defined(USE_DIRECTX)
-     WindowsD3DHandle const* windows_d3d_handle() const { return m_windows_d3d_handle.has_value() ? &m_windows_d3d_handle.value() : nullptr; }
-@@ -59,7 +59,7 @@ private:
+ #endif
+ 
+@@ -57,7 +57,7 @@ private:
      Core::IOSurfaceHandle m_iosurface_handle;
  #else
      explicit SharedImageBuffer(NonnullRefPtr<Bitmap>);
@@ -570,10 +570,10 @@ index f7684b7b21..04a82f8c5a 100644
      Optional<LinuxDmaBufHandle> m_linux_dmabuf_handle;
  #    endif
 diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
-index 4fb466fa9a..1423297bea 100644
+index 1f64d786be..e4a144d07e 100644
 --- a/Meta/CMake/check_for_dependencies.cmake
 +++ b/Meta/CMake/check_for_dependencies.cmake
-@@ -79,7 +79,16 @@ if (NOT APPLE AND NOT ANDROID AND NOT WIN32)
+@@ -91,7 +91,16 @@ if (NOT APPLE AND NOT ANDROID AND NOT WIN32)
      add_cxx_compile_definitions(USE_FONTCONFIG=1)
  endif()
  
@@ -592,11 +592,11 @@ index 4fb466fa9a..1423297bea 100644
      find_package(Vulkan QUIET)
      find_program(GLSLANG_VALIDATOR glslangValidator)
 diff --git a/Services/Compositor/BackingStoreFactory.cpp b/Services/Compositor/BackingStoreFactory.cpp
-index d8c44abccb..ae439757b5 100644
+index 2f6f616377..3467cae8bf 100644
 --- a/Services/Compositor/BackingStoreFactory.cpp
 +++ b/Services/Compositor/BackingStoreFactory.cpp
-@@ -21,9 +21,13 @@
- #    include <LibGfx/D3DSharedTexture.h>
+@@ -17,9 +17,13 @@
+ #    include <libdrm/drm_fourcc.h>
  #endif
  
 +#ifdef USE_GLES_HYBRIS
@@ -610,25 +610,25 @@ index d8c44abccb..ae439757b5 100644
  static NonnullRefPtr<Gfx::PaintingSurface> create_gpu_painting_surface_with_bitmap_flush(Gfx::IntSize size, Gfx::SharedImageBuffer& buffer, RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context)
  {
      auto surface = Gfx::PaintingSurface::create_with_size(size, Gfx::BitmapFormat::BGRA8888, Gfx::AlphaType::Premultiplied, skia_backend_context, {}, Gfx::PaintingSurface::TextAntialiasing::LCD);
-@@ -41,7 +45,7 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_shareable_bitmap_backing_store
-     if (skia_backend_context)
+@@ -38,7 +42,7 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_shareable_bitmap_backing_store
          return MUST(Gfx::PaintingSurface::create_from_shared_image_buffer(buffer, *skia_backend_context));
+     return Gfx::PaintingSurface::wrap_iosurface_bitmap(buffer, Gfx::PaintingSurface::TextAntialiasing::LCD);
  #else
 -#    if defined(USE_DIRECTX) || defined(USE_VULKAN)
 +#    if defined(USE_DIRECTX) || defined(USE_VULKAN) || defined(USE_GLES_HYBRIS)
      if (skia_backend_context)
          return create_gpu_painting_surface_with_bitmap_flush(size, buffer, skia_backend_context);
  #    else
-@@ -52,7 +56,7 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_shareable_bitmap_backing_store
-     return Gfx::PaintingSurface::wrap_bitmap(*buffer.bitmap(), Gfx::PaintingSurface::TextAntialiasing::LCD);
+@@ -49,7 +53,7 @@ static NonnullRefPtr<Gfx::PaintingSurface> create_shareable_bitmap_backing_store
+ #endif
  }
  
--#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
-+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX) || defined(USE_GLES_HYBRIS)
+-#ifdef USE_VULKAN_DMABUF_IMAGES
++#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_GLES_HYBRIS)
  struct GpuBackingStore {
      RefPtr<Gfx::PaintingSurface> surface;
      Gfx::SharedImage shared_image;
-@@ -124,6 +128,19 @@ static ErrorOr<GpuBackingStore> create_shared_gpu_backing_store(Gfx::IntSize siz
+@@ -121,6 +125,19 @@ static ErrorOr<GpuBackingStore> create_shared_gpu_backing_store(Gfx::IntSize siz
  }
  #endif
  
@@ -645,23 +645,23 @@ index d8c44abccb..ae439757b5 100644
 +}
 +#endif
 +
- #ifdef USE_DIRECTX
- static ErrorOr<GpuBackingStore> create_shared_gpu_backing_store(Gfx::IntSize size, Gfx::SkiaBackendContext& skia_backend_context)
+ static ErrorOr<NewBackingStore> create_shared_bitmap_backing_store(Gfx::IntSize size, RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context)
  {
-@@ -152,7 +169,7 @@ static ErrorOr<NewBackingStore> create_shared_bitmap_backing_store(Gfx::IntSize
+     auto shared_image_buffer = make<Gfx::SharedImageBuffer>(Gfx::SharedImageBuffer::create(size));
+@@ -136,7 +153,7 @@ static ErrorOr<NewBackingStore> create_shared_bitmap_backing_store(Gfx::IntSize
  
  static ErrorOr<NewBackingStore> create_shared_gpu_image_backing_store([[maybe_unused]] Gfx::IntSize size, [[maybe_unused]] RefPtr<Gfx::SkiaBackendContext> const& skia_backend_context)
  {
--#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX)
-+#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_DIRECTX) || defined(USE_GLES_HYBRIS)
+-#ifdef USE_VULKAN_DMABUF_IMAGES
++#if defined(USE_VULKAN_DMABUF_IMAGES) || defined(USE_GLES_HYBRIS)
      if (!skia_backend_context)
          return Error::from_string_literal("Shared GPU images need a GPU");
      auto backing_store = create_shared_gpu_backing_store(size, *skia_backend_context);
 diff --git a/Services/Compositor/PaintingSurface.cpp b/Services/Compositor/PaintingSurface.cpp
-index 66a895d7af..bd5d1268b2 100644
+index bec37ee6b0..43d308ce0d 100644
 --- a/Services/Compositor/PaintingSurface.cpp
 +++ b/Services/Compositor/PaintingSurface.cpp
-@@ -29,6 +29,10 @@
+@@ -31,6 +31,10 @@
  #    include <LibGfx/VulkanImage.h>
  #    include <gpu/ganesh/vk/GrVkBackendSurface.h>
  #    include <gpu/ganesh/vk/GrVkTypes.h>
@@ -672,7 +672,7 @@ index 66a895d7af..bd5d1268b2 100644
  #elif defined(USE_DIRECTX)
  #    include <AK/Windows.h>
  #    include <LibGfx/D3DSharedTexture.h>
-@@ -97,7 +101,7 @@ PaintingSurface::Impl& PaintingSurface::impl() const
+@@ -131,7 +135,7 @@ PaintingSurface::Impl& PaintingSurface::impl() const
      return *static_cast<Impl*>(Compositor::RustFFI::compositor_painting_surface_skia_surface(this));
  }
  
@@ -681,7 +681,7 @@ index 66a895d7af..bd5d1268b2 100644
  static GrSurfaceOrigin origin_to_sk_origin(PaintingSurface::Origin origin)
  {
      switch (origin) {
-@@ -279,6 +283,26 @@ NonnullRefPtr<PaintingSurface> PaintingSurface::wrap_bitmap(Bitmap& bitmap, Text
+@@ -297,6 +301,26 @@ NonnullRefPtr<PaintingSurface> PaintingSurface::wrap_bitmap(Bitmap& bitmap, Text
      return adopt_impl(size, make<Impl>(RefPtr<SkiaBackendContext> {}, surface, bitmap));
  }
  
@@ -706,10 +706,10 @@ index 66a895d7af..bd5d1268b2 100644
 +#endif
 +
  #ifdef AK_OS_MACOS
- ErrorOr<NonnullRefPtr<PaintingSurface>> PaintingSurface::create_from_shared_image_buffer(SharedImageBuffer& shared_image_buffer, NonnullRefPtr<SkiaBackendContext> context, Origin origin)
+ NonnullRefPtr<PaintingSurface> PaintingSurface::wrap_iosurface_bitmap(SharedImageBuffer const& buffer, TextAntialiasing text_antialiasing)
  {
 diff --git a/Services/Compositor/PaintingSurface.h b/Services/Compositor/PaintingSurface.h
-index f7639ecf1a..32e7a489e6 100644
+index 64e1e331a0..85f5cfe17d 100644
 --- a/Services/Compositor/PaintingSurface.h
 +++ b/Services/Compositor/PaintingSurface.h
 @@ -25,6 +25,14 @@ struct VulkanImage;
@@ -727,7 +727,7 @@ index f7639ecf1a..32e7a489e6 100644
  #ifdef USE_DIRECTX
  #    include <AK/Error.h>
  
-@@ -77,6 +85,10 @@ public:
+@@ -79,6 +87,10 @@ public:
      static NonnullRefPtr<PaintingSurface> create_from_vkimage(NonnullRefPtr<SkiaBackendContext> context, NonnullRefPtr<VulkanImage> vulkan_image, Origin origin, TextAntialiasing = TextAntialiasing::Grayscale);
  #endif
  
@@ -736,13 +736,13 @@ index f7639ecf1a..32e7a489e6 100644
 +#endif
 +
  #ifdef USE_DIRECTX
-     static ErrorOr<NonnullRefPtr<PaintingSurface>> create_from_d3d_texture(NonnullRefPtr<SkiaBackendContext>, NonnullRefPtr<D3DSharedTexture>, Origin = Origin::TopLeft);
-     // Over the texture as one that is drawn from as well as into, so that a snapshot of the surface shares the texture
+     // Wrap the texture so Skia can sample it directly as well as draw into it.
+     static ErrorOr<NonnullRefPtr<PaintingSurface>> create_from_d3d_texture_also_drawn_from(NonnullRefPtr<SkiaBackendContext>, NonnullRefPtr<D3DSharedTexture>, Origin = Origin::TopLeft);
 diff --git a/Services/Compositor/SkiaBackendContext.cpp b/Services/Compositor/SkiaBackendContext.cpp
-index 49762bcbd6..130f320bd8 100644
+index 5fb6e50cbc..03f81f5e69 100644
 --- a/Services/Compositor/SkiaBackendContext.cpp
 +++ b/Services/Compositor/SkiaBackendContext.cpp
-@@ -40,6 +40,12 @@ template<>
+@@ -41,6 +41,12 @@ template<>
  constexpr bool AllocatedWithSystemAllocator<skgpu::VulkanExtensions> = true;
  #endif
  
@@ -755,7 +755,7 @@ index 49762bcbd6..130f320bd8 100644
  #ifdef AK_OS_MACOS
  #    include <gpu/ganesh/GrBackendSurface.h>
  #    include <gpu/ganesh/mtl/GrMtlBackendContext.h>
-@@ -267,6 +273,13 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_independent_gpu_backend([[
+@@ -303,6 +309,13 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_independent_gpu_backend([[
      }
      auto vulkan_context = maybe_vulkan_context.release_value();
      return create_vulkan_context(vulkan_context);
@@ -769,7 +769,7 @@ index 49762bcbd6..130f320bd8 100644
  #else
      return {};
  #endif
-@@ -446,4 +459,59 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_metal_context(NonnullRefPt
+@@ -483,4 +496,59 @@ RefPtr<SkiaBackendContext> SkiaBackendContext::create_metal_context(NonnullRefPt
  }
  #endif
  
@@ -830,7 +830,7 @@ index 49762bcbd6..130f320bd8 100644
 +
  }
 diff --git a/Services/Compositor/SkiaBackendContext.h b/Services/Compositor/SkiaBackendContext.h
-index e2f6f30713..84ae455f5f 100644
+index 471d1088dd..2196bfb606 100644
 --- a/Services/Compositor/SkiaBackendContext.h
 +++ b/Services/Compositor/SkiaBackendContext.h
 @@ -26,6 +26,10 @@
@@ -855,7 +855,7 @@ index e2f6f30713..84ae455f5f 100644
      // The preferred GPU is used when there is one, so that the backing stores can be shared with the presentation.
      static void initialize_gpu_backend(Optional<GpuDeviceIdentity> const& preferred_device = {});
      static RefPtr<SkiaBackendContext> create_independent_gpu_backend(Optional<GpuDeviceIdentity> const& preferred_device = {});
-@@ -80,6 +88,9 @@ public:
+@@ -81,6 +89,9 @@ public:
      virtual MetalContext& metal_context() = 0;
      virtual VulkanContext const& vulkan_context() = 0;
      virtual Direct3DContext& direct3d_context() { VERIFY_NOT_REACHED(); }
@@ -866,7 +866,7 @@ index e2f6f30713..84ae455f5f 100644
  private:
      void perform_post_flush_cleanup();
 diff --git a/vcpkg.json b/vcpkg.json
-index aea6a02e8b..2dcab9d667 100644
+index e8840a417e..dd9464637a 100644
 --- a/vcpkg.json
 +++ b/vcpkg.json
 @@ -49,15 +49,7 @@

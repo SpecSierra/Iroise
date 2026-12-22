@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWeb/DOM/Document.cpp b/Libraries/LibWeb/DOM/Document.cpp
-index 75cf9150a9..630386d7b5 100644
+index 95aaaec34a..12b9055d4d 100644
 --- a/Libraries/LibWeb/DOM/Document.cpp
 +++ b/Libraries/LibWeb/DOM/Document.cpp
-@@ -7528,15 +7528,34 @@ void Document::set_ready_to_run_scripts()
+@@ -7276,15 +7276,34 @@ void Document::set_ready_to_run_scripts()
  {
      set_loading_flag(RustFFI::DocumentLoadingFlag::ReadyToRunScripts, true);
      // The parser starts in a task of its own: This runs while a history step is being applied, and the parser can
@@ -40,10 +40,10 @@ index 75cf9150a9..630386d7b5 100644
  {
      m_parser_start_hold = ParserStartHold::Requested;
 diff --git a/Libraries/LibWeb/DOM/Document.h b/Libraries/LibWeb/DOM/Document.h
-index 1612b6c734..010fe99d88 100644
+index 0141827d23..af7676495f 100644
 --- a/Libraries/LibWeb/DOM/Document.h
 +++ b/Libraries/LibWeb/DOM/Document.h
-@@ -1415,6 +1415,7 @@ public:
+@@ -1340,6 +1340,7 @@ public:
      bool ready_to_run_scripts() const { return has_loading_flag(RustFFI::DocumentLoadingFlag::ReadyToRunScripts); }
      void set_ready_to_run_scripts();
      void set_deferred_parser_start(GC::Ref<GC::Function<void()>>);
@@ -52,10 +52,10 @@ index 1612b6c734..010fe99d88 100644
      // The embedder may hold the parser start of a new document past its activation: scripts may run for it once the
      // embedder releases it.
 diff --git a/Libraries/LibWeb/Page/Page.h b/Libraries/LibWeb/Page/Page.h
-index 164e09d794..e824081da6 100644
+index c0f46020ef..5b60634052 100644
 --- a/Libraries/LibWeb/Page/Page.h
 +++ b/Libraries/LibWeb/Page/Page.h
-@@ -309,6 +309,12 @@ public:
+@@ -313,6 +313,12 @@ public:
          m_extension_window_id = window_id;
      }
  
@@ -68,7 +68,7 @@ index 164e09d794..e824081da6 100644
      bool should_block_pop_ups() const { return m_should_block_pop_ups; }
      void set_should_block_pop_ups(bool b) { m_should_block_pop_ups = b; }
  
-@@ -751,6 +757,7 @@ private:
+@@ -763,6 +769,7 @@ private:
      WebExtensions::ExtensionViewType m_extension_view_type { WebExtensions::ExtensionViewType::None };
      Optional<u64> m_extension_tab_id;
      Optional<u64> m_extension_window_id;
@@ -77,10 +77,10 @@ index 164e09d794..e824081da6 100644
      bool m_enable_autoscroll { true };
      bool m_enable_primary_paste { true };
 diff --git a/Libraries/LibWebView/Application.cpp b/Libraries/LibWebView/Application.cpp
-index f4d095c8c6..426b48f301 100644
+index 3aba958ad6..8bdf99696e 100644
 --- a/Libraries/LibWebView/Application.cpp
 +++ b/Libraries/LibWebView/Application.cpp
-@@ -4286,6 +4286,28 @@ void Application::apply_content_blocking_policy(WebContentPage& page)
+@@ -4697,6 +4697,28 @@ void Application::apply_content_blocking_policy(WebContentPage& page)
  {
      auto disabled_sites = m_settings->content_blocker_disabled_sites().values();
      page.async_set_content_blocking_policy(content_blocking_enabled(), disabled_sites);
@@ -110,10 +110,10 @@ index f4d095c8c6..426b48f301 100644
  
  void Application::content_blocker_settings_changed(Badge<ApplicationSettingsObserver>)
 diff --git a/Libraries/LibWebView/Application.h b/Libraries/LibWebView/Application.h
-index 6ce111aaef..cd7f7ea6e1 100644
+index 2a2d6fdeb7..9f3c0b1a34 100644
 --- a/Libraries/LibWebView/Application.h
 +++ b/Libraries/LibWebView/Application.h
-@@ -295,6 +295,11 @@ public:
+@@ -336,6 +336,11 @@ public:
      HashTable<String> sites_without_content_blocking() const;
      bool has_content_blocking_rules() const;
      void apply_content_blocking_policy(WebContentPage&);
@@ -125,7 +125,7 @@ index 6ce111aaef..cd7f7ea6e1 100644
      void content_blocker_settings_changed(Badge<ApplicationSettingsObserver>);
  
      bool content_blocker_list_update_in_progress() const;
-@@ -770,6 +775,7 @@ private:
+@@ -833,6 +838,7 @@ private:
      OwnPtr<FontServiceHost> m_font_service_host;
      JsonValue m_site_compatibility_data;
      Optional<Core::AnonymousBuffer> m_content_blocker_list_buffer;
@@ -134,10 +134,10 @@ index 6ce111aaef..cd7f7ea6e1 100644
      ByteString m_instance_data_directory;
  #if defined(LADYBIRD_HAS_UPDATE_CHECK)
 diff --git a/Services/WebContent/ConnectionFromClient.cpp b/Services/WebContent/ConnectionFromClient.cpp
-index 65902e1ac4..863c4b1933 100644
+index a65dd69f55..d80f5ac217 100644
 --- a/Services/WebContent/ConnectionFromClient.cpp
 +++ b/Services/WebContent/ConnectionFromClient.cpp
-@@ -1558,6 +1558,16 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
+@@ -1656,6 +1656,16 @@ void ConnectionFromClient::debug_request(Web::PageId page_id, ByteString request
          return;
      }
  

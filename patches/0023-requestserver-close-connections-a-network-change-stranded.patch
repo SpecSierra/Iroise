@@ -1,5 +1,5 @@
 diff --git a/Services/RequestServer/Rust/src/curl.rs b/Services/RequestServer/Rust/src/curl.rs
-index 8b39f33eb0..0c66f4a9aa 100644
+index f09aef0a3c..e950683f8d 100644
 --- a/Services/RequestServer/Rust/src/curl.rs
 +++ b/Services/RequestServer/Rust/src/curl.rs
 @@ -71,6 +71,9 @@ unsafe extern "C" fn on_close_socket(user_data: *mut c_void, socket: curl_socket
@@ -29,7 +29,7 @@ index 8b39f33eb0..0c66f4a9aa 100644
              handle,
              lists: RefCell::default(),
 diff --git a/Services/RequestServer/Rust/src/curl_sys.rs b/Services/RequestServer/Rust/src/curl_sys.rs
-index 1f8701b426..11c5a0c099 100644
+index f76172ffaf..e0fcb7cf24 100644
 --- a/Services/RequestServer/Rust/src/curl_sys.rs
 +++ b/Services/RequestServer/Rust/src/curl_sys.rs
 @@ -43,6 +43,19 @@ pub type curl_socket_callback =
@@ -52,7 +52,7 @@ index 1f8701b426..11c5a0c099 100644
  pub type curl_ssl_ctx_callback = unsafe extern "C" fn(*mut CURL, *mut c_void, *mut c_void) -> c_int;
  pub type curl_closesocket_callback = unsafe extern "C" fn(*mut c_void, curl_socket_t) -> c_int;
  
-@@ -158,6 +171,7 @@ pub const CURLOPT_REDIR_PROTOCOLS_STR: StringOption = StringOption(10319);
+@@ -159,6 +172,7 @@ pub const CURLOPT_REDIR_PROTOCOLS_STR: StringOption = StringOption(10319);
  pub const CURLOPT_WRITEFUNCTION: c_int = 20011;
  pub const CURLOPT_HEADERFUNCTION: c_int = 20079;
  pub const CURLOPT_SSL_CTX_FUNCTION: c_int = 20108;
@@ -61,7 +61,7 @@ index 1f8701b426..11c5a0c099 100644
  pub const CURLOPT_XFERINFOFUNCTION: c_int = 20219;
  // NB: This is no `OffsetOption`, as it says how many bytes libcurl reads through the pointer of `CURLOPT_POSTFIELDS`.
 diff --git a/Services/RequestServer/Rust/src/lib.rs b/Services/RequestServer/Rust/src/lib.rs
-index 295a5feba0..54efa79129 100644
+index 40ade02819..7ecb3a1cf2 100644
 --- a/Services/RequestServer/Rust/src/lib.rs
 +++ b/Services/RequestServer/Rust/src/lib.rs
 @@ -26,6 +26,7 @@ mod curl;
@@ -415,10 +415,10 @@ index 0000000000..a41624231a
 +#[cfg(not(target_os = "linux"))]
 +pub fn watch_for_network_changes() {}
 diff --git a/Services/RequestServer/Rust/src/server.rs b/Services/RequestServer/Rust/src/server.rs
-index 3a15fe5de5..92416c3f59 100644
+index 3973c23524..aebbf2e635 100644
 --- a/Services/RequestServer/Rust/src/server.rs
 +++ b/Services/RequestServer/Rust/src/server.rs
-@@ -1833,6 +1833,8 @@ pub async fn run(control: Transport, options: Options) {
+@@ -2105,6 +2105,8 @@ pub async fn run(control: Transport, options: Options) {
          server.report_disk_cache_size_later();
      }
  

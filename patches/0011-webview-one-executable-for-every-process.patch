@@ -22,7 +22,7 @@ index bd87a7810f..4e4e392827 100644
      auto current_executable_path = TRY(Core::System::current_executable_path());
      return LexicalPath::dirname(current_executable_path);
 diff --git a/Libraries/LibWebView/HelperProcess.cpp b/Libraries/LibWebView/HelperProcess.cpp
-index a0eda2a718..df0d959ad1 100644
+index 4acd879d28..c5f575dff4 100644
 --- a/Libraries/LibWebView/HelperProcess.cpp
 +++ b/Libraries/LibWebView/HelperProcess.cpp
 @@ -17,6 +17,7 @@
@@ -36,10 +36,10 @@ index a0eda2a718..df0d959ad1 100644
 @@ -206,6 +207,11 @@ static ErrorOr<ChildIdentity> launch_helper_process(StringView server_name, Vect
      VERIFY(server_name == ByteString::formatted("ladybird-{}", sandbox_policy.name));
  
-     auto candidate_server_paths = TRY(get_paths_for_helper_process(server_name));
+     auto candidates = TRY(Application::the().helper_process_paths(server_name));
 +    // One executable for every process: it is told which one to be.
 +    if (auto launcher = Core::Environment::get("LADYBIRD_HELPER_LAUNCHER"sv); launcher.has_value()) {
-+        candidate_server_paths = { ByteString { *launcher } };
++        candidates = { { ByteString { *launcher } }, {} };
 +        arguments.prepend({ "--engine-role"sv, server_name });
 +    }
  

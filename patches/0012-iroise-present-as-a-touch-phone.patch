@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWeb/Bindings/Rust/src/html/navigator.rs b/Libraries/LibWeb/Bindings/Rust/src/html/navigator.rs
-index b9d7e9ba4b..362caa83be 100644
+index cef8076036..ab5bbb7c18 100644
 --- a/Libraries/LibWeb/Bindings/Rust/src/html/navigator.rs
 +++ b/Libraries/LibWeb/Bindings/Rust/src/html/navigator.rs
-@@ -359,8 +359,8 @@ pub(crate) fn max_touch_points(_: &CppInterface, _: &BrandedCallContext<'_>) ->
+@@ -645,8 +645,8 @@ impl Navigator {
  
  /// The maximum number of simultaneous touch contacts that the device supports.
  pub(crate) fn maximum_touch_points() -> i32 {
@@ -12,38 +12,38 @@ index b9d7e9ba4b..362caa83be 100644
 +    5
  }
  
- /// https://html.spec.whatwg.org/multipage/interaction.html#dom-navigator-useractivation
+ /// Makes the two strings that a script reads to tell engines apart, and that no navigator attribute covers, follow the
 diff --git a/Libraries/LibWeb/Rust/src/css/media_features.rs b/Libraries/LibWeb/Rust/src/css/media_features.rs
-index f306b3cfaa..f1f714998c 100644
+index 597184e9b8..b17691a1a3 100644
 --- a/Libraries/LibWeb/Rust/src/css/media_features.rs
 +++ b/Libraries/LibWeb/Rust/src/css/media_features.rs
-@@ -94,8 +94,9 @@ fn query_media_feature(environment: &MediaFeatureEnvironment, id: usize) -> FfiM
+@@ -69,8 +69,9 @@ pub(super) fn query_media_feature(environment: &MediaFeatureEnvironment, id: usi
  
      // https://www.w3.org/TR/mediaqueries-5/#media-descriptor-table
-     match id {
--        media_feature_id::ANY_HOVER => ident(keyword::HOVER),
--        media_feature_id::ANY_POINTER => ident(keyword::FINE),
+     Some(match id {
+-        media_feature_id::ANY_HOVER => ResolvedFeatureValue::Ident(keyword::HOVER),
+-        media_feature_id::ANY_POINTER => ResolvedFeatureValue::Ident(keyword::FINE),
 +        // A phone: a finger is the only pointer, and it cannot hover.
-+        media_feature_id::ANY_HOVER => ident(keyword::NONE),
-+        media_feature_id::ANY_POINTER => ident(keyword::COARSE),
-         media_feature_id::ASPECT_RATIO => {
-             ratio(f64::from(environment.inner_width), f64::from(environment.inner_height))
-         }
-@@ -124,7 +125,7 @@ fn query_media_feature(environment: &MediaFeatureEnvironment, id: usize) -> FfiM
-         media_feature_id::GRID => integer(0.0),
++        media_feature_id::ANY_HOVER => ResolvedFeatureValue::Ident(keyword::NONE),
++        media_feature_id::ANY_POINTER => ResolvedFeatureValue::Ident(keyword::COARSE),
+         media_feature_id::ASPECT_RATIO => ResolvedFeatureValue::Ratio {
+             numerator: f64::from(environment.inner_width),
+             denominator: f64::from(environment.inner_height),
+@@ -92,7 +93,7 @@ pub(super) fn query_media_feature(environment: &MediaFeatureEnvironment, id: usi
+         media_feature_id::GRID => ResolvedFeatureValue::Integer(0),
          media_feature_id::HEIGHT => length_from_integer(environment.inner_height),
-         media_feature_id::HORIZONTAL_VIEWPORT_SEGMENTS => integer(1.0),
--        media_feature_id::HOVER => ident(keyword::HOVER),
-+        media_feature_id::HOVER => ident(keyword::NONE),
-         media_feature_id::INVERTED_COLORS => ident(keyword::NONE),
-         media_feature_id::MONOCHROME => integer(0.0),
-         media_feature_id::NAV_CONTROLS => ident(keyword::BACK),
-@@ -135,7 +136,7 @@ fn query_media_feature(environment: &MediaFeatureEnvironment, id: usize) -> FfiM
-         }),
-         media_feature_id::OVERFLOW_BLOCK => ident(keyword::SCROLL),
-         media_feature_id::OVERFLOW_INLINE => ident(keyword::SCROLL),
--        media_feature_id::POINTER => ident(keyword::FINE),
-+        media_feature_id::POINTER => ident(keyword::COARSE),
+         media_feature_id::HORIZONTAL_VIEWPORT_SEGMENTS => ResolvedFeatureValue::Integer(1),
+-        media_feature_id::HOVER => ResolvedFeatureValue::Ident(keyword::HOVER),
++        media_feature_id::HOVER => ResolvedFeatureValue::Ident(keyword::NONE),
+         media_feature_id::INVERTED_COLORS => ResolvedFeatureValue::Ident(keyword::NONE),
+         media_feature_id::MONOCHROME => ResolvedFeatureValue::Integer(0),
+         media_feature_id::NAV_CONTROLS => ResolvedFeatureValue::Ident(keyword::BACK),
+@@ -105,7 +106,7 @@ pub(super) fn query_media_feature(environment: &MediaFeatureEnvironment, id: usi
+         }
+         media_feature_id::OVERFLOW_BLOCK => ResolvedFeatureValue::Ident(keyword::SCROLL),
+         media_feature_id::OVERFLOW_INLINE => ResolvedFeatureValue::Ident(keyword::SCROLL),
+-        media_feature_id::POINTER => ResolvedFeatureValue::Ident(keyword::FINE),
++        media_feature_id::POINTER => ResolvedFeatureValue::Ident(keyword::COARSE),
          // https://github.com/w3c/csswg-drafts/issues/7213
          // An SVG used as an image answers with the used `color-scheme` of the element referencing
          // it rather than with the page's preference, and the same image can be referenced twice on

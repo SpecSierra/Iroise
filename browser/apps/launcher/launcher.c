@@ -42,7 +42,9 @@ static void start_again_with_room_for_the_engine(char const* executable, char** 
     perror("harbour-iroise: execv");
 }
 
-int main(int argc, char** argv)
+// NB: No stack protector: the engine forks its WebContent processes from one of them (Ladybird's zygote) and gives each
+//     a stack guard of its own, so a frame guarded before the fork would not match on return.
+__attribute__((no_stack_protector)) int main(int argc, char** argv)
 {
     char executable[PATH_MAX];
     ssize_t length = readlink("/proc/self/exe", executable, sizeof(executable) - 1);

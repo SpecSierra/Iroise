@@ -1,8 +1,8 @@
 diff --git a/Meta/CMake/cmake_options.cmake b/Meta/CMake/cmake_options.cmake
-index 54fe2268e5..ca554a38be 100644
+index 24ad292301..07b02387f7 100644
 --- a/Meta/CMake/cmake_options.cmake
 +++ b/Meta/CMake/cmake_options.cmake
-@@ -47,6 +47,7 @@ endif()
+@@ -48,6 +48,7 @@ endif()
  option(LADYBIRD_GENERATE_DSYM "Generate dSYM bundles for binaries and libraries (macOS only)" OFF)
  option(LADYBIRD_GENERATE_SYMBOL_FILES "Build with debug info and write the symbols of the installed executables to separate files" OFF)
  option(LADYBIRD_BASELINE_CPU_TARGET "Use a common CPU baseline for portable binaries and ccache sharing" OFF)
@@ -11,10 +11,10 @@ index 54fe2268e5..ca554a38be 100644
  set(LADYBIRD_BROWSER_NAME "Ladybird" CACHE STRING "Name of the browser built around the Ladybird engine")
  if (LADYBIRD_BROWSER_NAME STREQUAL "")
 diff --git a/Meta/CMake/compile_options.cmake b/Meta/CMake/compile_options.cmake
-index 1ab98ef2c1..01375c57ce 100644
+index 53f22caaa4..dc0dc9e476 100644
 --- a/Meta/CMake/compile_options.cmake
 +++ b/Meta/CMake/compile_options.cmake
-@@ -70,6 +70,11 @@ if (LADYBIRD_BASELINE_CPU_TARGET)
+@@ -78,6 +78,11 @@ if (LADYBIRD_BASELINE_CPU_TARGET)
          add_cxx_compile_options(-march=x86-64-v2)
          set(RUSTC_TARGET_CPU_FLAGS -Ctarget-cpu=x86-64-v2)
      endif()

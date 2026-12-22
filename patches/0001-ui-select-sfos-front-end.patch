@@ -1,18 +1,18 @@
 diff --git a/Meta/CMake/check_for_dependencies.cmake b/Meta/CMake/check_for_dependencies.cmake
-index 0b00650893..4fb466fa9a 100644
+index d836e66c74..1f64d786be 100644
 --- a/Meta/CMake/check_for_dependencies.cmake
 +++ b/Meta/CMake/check_for_dependencies.cmake
-@@ -190,7 +190,7 @@ else()
+@@ -202,7 +202,7 @@ else()
      set(HAS_DIRECTX OFF CACHE BOOL "" FORCE)
  endif()
  
 -if (ENABLE_GUI_TARGETS AND NOT ANDROID)
 +if (ENABLE_GUI_TARGETS AND NOT (ANDROID OR VCPKG_TARGET_ANDROID OR LADYBIRD_UI_SFOS OR DEFINED ENV{LADYBIRD_UI_SFOS}))
      set(LADYBIRD_QT_COMPONENTS Core Gui Widgets)
-     if (NOT APPLE)
-         list(APPEND LADYBIRD_QT_COMPONENTS Positioning)
+     if (LINUX)
+         list(APPEND LADYBIRD_QT_COMPONENTS DBus)
 diff --git a/UI/CMakeLists.txt b/UI/CMakeLists.txt
-index c44818c7df..3862c11d46 100644
+index 62822d11b1..6625f506ec 100644
 --- a/UI/CMakeLists.txt
 +++ b/UI/CMakeLists.txt
 @@ -194,7 +194,11 @@ function(create_ladybird_bundle target_name)

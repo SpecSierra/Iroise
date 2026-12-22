@@ -71,7 +71,9 @@ static void name_the_time_zone()
         setenv("TZ", name + sizeof(directory) - 1, 0);
 }
 
-int iroise_engine_main(char const* role, int argc, char** argv)
+// NB: NO_STACK_PROTECTOR: a WebContent forked from the zygote (Core::Zygote) has a stack guard of its own, and returns
+//     through here with the zygote's on the stack. So do the mains that call this (EngineLauncher.cpp, launcher.c).
+NO_STACK_PROTECTOR int iroise_engine_main(char const* role, int argc, char** argv)
 {
     name_the_time_zone();
     tzset();

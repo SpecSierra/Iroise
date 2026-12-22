@@ -1,8 +1,8 @@
 diff --git a/Libraries/LibWeb/HTML/LocalNavigable.cpp b/Libraries/LibWeb/HTML/LocalNavigable.cpp
-index 1d32a40b3a..596e10a580 100644
+index c5e1004aae..da339542b9 100644
 --- a/Libraries/LibWeb/HTML/LocalNavigable.cpp
 +++ b/Libraries/LibWeb/HTML/LocalNavigable.cpp
-@@ -1600,7 +1600,7 @@ void PendingDocument::initialize_document()
+@@ -1621,7 +1621,7 @@ void PendingDocument::initialize_document()
  {
      auto type = m_algorithm == DocumentLoadingAlgorithm::XML ? DOM::Document::Type::XML : DOM::Document::Type::HTML;
      auto const& transport = m_response_to_load->network_transport();

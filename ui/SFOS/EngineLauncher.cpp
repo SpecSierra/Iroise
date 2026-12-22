@@ -10,7 +10,8 @@
 #include <UI/SFOS/EngineMain.h>
 #include <string.h>
 
-int main(int argc, char** argv)
+// NB: No stack protector, see iroise_engine_main().
+__attribute__((no_stack_protector)) int main(int argc, char** argv)
 {
     if (argc >= 3 && !strcmp(argv[1], "--engine-role"))
         return iroise_engine_main(argv[2], argc - 2, argv + 2);
