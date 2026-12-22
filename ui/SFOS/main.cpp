@@ -1108,7 +1108,9 @@ private:
                         for (auto const& option : group.items)
                             add_option(option);
                     },
-                    [](Web::HTML::SelectItemSeparator const&) {});
+                    [](Web::HTML::SelectItemSeparator const&) {},
+                    // NB: The suggestions of a text field's datalist, which a select has none of.
+                    [](Web::HTML::DataListSuggestion const&) {});
             }
             auto text = options.serialized();
             m_host.send_text(id, LB_EMBED_SELECT_MENU, text.bytes_as_string_view());
@@ -1143,11 +1145,11 @@ private:
             m_host.send_text(id, LB_EMBED_FAVICON, url.bytes_as_string_view());
         };
         view->on_theme_color_change = [this, id](Gfx::Color color) {
-            auto text = color.alpha() ? color.to_string_without_alpha() : String {};
+            auto text = color.alpha() ? color.to_utf16_string_without_alpha().to_utf8() : String {};
             m_host.send_text(id, LB_EMBED_PAGE_COLOR, text.bytes_as_string_view(), LB_EMBED_PAGE_COLOR_THEME);
         };
         view->on_page_background_color_change = [this, id](Gfx::Color color) {
-            auto text = color.to_string_without_alpha();
+            auto text = color.to_utf16_string_without_alpha().to_utf8();
             m_host.send_text(id, LB_EMBED_PAGE_COLOR, text.bytes_as_string_view(), LB_EMBED_PAGE_COLOR_BACKGROUND);
         };
 
@@ -1155,7 +1157,7 @@ private:
             m_host.send_numbers(id, LB_EMBED_FILE_PICKER, allow_multiple_files == Web::HTML::AllowMultipleFiles::Yes);
         };
         view->on_request_color_picker = [this, id](Color current_color) {
-            auto text = current_color.to_string_without_alpha();
+            auto text = current_color.to_utf16_string_without_alpha().to_utf8();
             m_host.send_text(id, LB_EMBED_COLOR_PICKER, text.bytes_as_string_view());
         };
 
