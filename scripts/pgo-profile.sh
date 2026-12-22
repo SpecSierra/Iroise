@@ -21,7 +21,7 @@ rm -rf "$NEW/rust"
 mkdir -p "$NEW/rust"
 
 # The Rust crates' counts: one file per library (%m), counted into as the processes run (%c, continuous mode).
-LLVM_PROFILE_FILE="$NEW/rust/%c%m.profraw" IROISE_ENGINE="$UP/Build/pgo-generate/bin/Ladybird" \
+LLVM_PROFILE_FILE="$NEW/rust/%c%m.profraw" IROISE_ENGINE="$UP/Build/pgo-generate/bin/ladybird" \
     python3 "$ROOT/scripts/pgo-train.py" "$@"
 
 # llvm-profdata of the LLVM inside the pinned rustc (rust-toolchain.toml), which wrote the counts.

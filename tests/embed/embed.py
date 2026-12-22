@@ -61,12 +61,18 @@ class Engine:
     SCALE = 2.0
     VIEW = 1
 
-    def __init__(self, arguments=()):
+    def __init__(self, arguments=(), settings=None):
         executable = os.environ.get('IROISE_ENGINE', os.path.join(ROOT, 'dist', 'harbour-iroise', 'bin', 'harbour-iroise'))
         self.directory = tempfile.mkdtemp(prefix='iroise-embed-')
         self.home = os.path.join(self.directory, 'home')
         self.downloads = os.path.join(self.home, 'Downloads')
         os.makedirs(self.downloads)
+        if settings:
+            # NB: The profile upstream picks for a build that is not one of its releases, as ours are.
+            profile = os.path.join(self.home, '.config', 'Ladybird', 'Profiles', 'developer')
+            os.makedirs(profile)
+            with open(os.path.join(profile, 'Settings.json'), 'w') as file:
+                json.dump(settings, file)
         path = os.path.join(self.directory, 'embed.sock')
         listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         listener.bind(path)

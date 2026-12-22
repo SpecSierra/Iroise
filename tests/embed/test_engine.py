@@ -15,8 +15,10 @@ from embed import Engine, Server, constant, page
 
 
 class EngineTest(unittest.TestCase):
+    settings = None
+
     def setUp(self):
-        self.engine = Engine()
+        self.engine = Engine(settings=self.settings)
 
     def tearDown(self):
         self.engine.close()
@@ -193,6 +195,9 @@ class Downloads(EngineTest):
 
 
 class Extensions(EngineTest):
+    # NB: The test's package is not signed, which upstream refuses unless told otherwise.
+    settings = {'configVariables': {'extensions.allow_unsigned': True}}
+
     def setUp(self):
         super().setUp()
         self.server = Server()

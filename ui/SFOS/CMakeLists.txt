@@ -43,6 +43,9 @@ target_link_libraries(iroiseengine PRIVATE
 # one executable must link it for its Compositor role; the check walks only plain target names, so this one goes
 # through a generator expression.
 target_link_libraries(iroiseengine PRIVATE $<BUILD_INTERFACE:compositorservice>)
+# MediaServer's and VideoDecoderServer's static libraries each carry the same Rust decoders, which their own
+# executables never see together. (compositorservice passed this on until Ladybird 2026.52.0.)
+target_link_options(iroiseengine PRIVATE LINKER:--allow-multiple-definition)
 
 add_executable(ladybird EngineLauncher.cpp)
 target_link_libraries(ladybird PRIVATE iroiseengine)
