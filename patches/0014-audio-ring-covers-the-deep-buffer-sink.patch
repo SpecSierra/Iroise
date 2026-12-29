@@ -10,7 +10,7 @@ index b8e9d626eb..8959380f6f 100644
 +// NB: Not on every device: Sailfish OS routes media to the Android HAL's deep-buffer sink, which takes over 100 ms at a
 +//     time whatever latency was asked for. A ring smaller than that leaves the mixer padding each request with
 +//     silence, so the sound has holes and the media clock, which counts the frames played, runs at about 0.7x.
-+const MINIMUM_RING_LATENCY_MS: u32 = 120;
++const MINIMUM_RING_LATENCY_MS: u32 = 250;
  
  type ServerConnection = Connection<audio_client::Endpoint, audio_server::Endpoint>;
  type ServerDispatcherSlot = DispatcherSlot<audio_client::Endpoint, audio_server::Endpoint>;
