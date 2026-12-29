@@ -264,9 +264,6 @@ public:
     // Security
     QObject* security() const { return m_security; }
 
-    // The last private tab has closed: what was trusted from private tabs is forgotten, and the engine's private
-    // session let go of.
-
     // Permission prompt (geolocation / camera / microphone)
     bool permissionPending() const { return m_permissionPending; }
     QString permissionHost() const { return m_permissionHost; }

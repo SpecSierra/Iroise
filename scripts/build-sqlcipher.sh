@@ -17,7 +17,8 @@ if [ ! -s "$TARBALL" ]; then
     curl -fsSL "https://github.com/sqlcipher/sqlcipher/archive/refs/tags/v$VERSION.tar.gz" -o "$TARBALL.part"
     mv "$TARBALL.part" "$TARBALL"
 fi
-echo "$SHA256  $TARBALL" | sha256sum -c --quiet
+# NB: A bad download is not kept, or every later build would fail on it.
+echo "$SHA256  $TARBALL" | sha256sum -c --quiet || { rm -f "$TARBALL"; exit 1; }
 rm -rf "$SRC"
 tar -C "$ROOT/build" -xzf "$TARBALL"
 cd "$SRC"

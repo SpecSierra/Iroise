@@ -962,8 +962,6 @@ Page {
     // Tab crash banner — shown when the active tab's page (or the engine) crashes.
     Browser.CrashBanner { webView: webView }
 
-    // TLS certificate failure banner — accept-and-retry for self-signed sites.
-
     // Permission prompt: geolocation / camera / microphone (allow/deny,
     // remembered per host+type for the session).
     Browser.PermissionBanner { webView: webView }

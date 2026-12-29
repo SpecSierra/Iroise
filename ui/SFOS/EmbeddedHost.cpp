@@ -100,6 +100,9 @@ void EmbeddedHost::send(lb_embed_header const& header, StringView text, int fd)
         m_write_notifier->set_enabled(true);
         return;
     }
+    // A frame still waiting is of the page before: after the commit the app would take it for the new page's.
+    if (header.type == LB_EMBED_COMMIT)
+        forget_frame(header.view);
     if (m_pending.is_empty() && write(header, text, fd) != Sent::WouldBlock)
         return;
     drop_outdated(header);

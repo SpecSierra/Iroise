@@ -33,7 +33,7 @@ BUILD_REAL="$(realpath "$BUILD")"
 #     2026.49: ldd does not list them, so they and what they link go in by name.
 FFMPEG_LIBS=("$BUILD"/vcpkg_installed/*/lib/libavcodec-ladybird.so.[0-9]* "$BUILD"/vcpkg_installed/*/lib/libswresample-ladybird.so.[0-9]*)
 for lib in "${FFMPEG_LIBS[@]}"; do
-    # NB: First: a pattern that matched nothing stays as it is written, which the test below would pass over.
+    # NB: A pattern that matched nothing stays as it is written, and names no file.
     [ -e "$lib" ] || { echo "bundle.sh: the bundled FFmpeg is missing: $lib" >&2; exit 1; }
 done
 { ldd "$BUILD/lib/libiroiseengine.so"; for lib in "${FFMPEG_LIBS[@]}"; do ldd "$lib"; done; } | awk '/=>/ {print $3}' | sort -u |
