@@ -107,8 +107,9 @@ Item {
     }
 
     DisplayBlanking {
-        // This is stopping screen blank timer.
-        preventBlanking: videoActive
+        // This is stopping screen blank timer. Only while the browser is what is on screen: a video left playing
+        // behind the home screen or another app must not keep the display, and so the phone, awake.
+        preventBlanking: videoActive && !background && Qt.application.active
     }
 
     Timer {

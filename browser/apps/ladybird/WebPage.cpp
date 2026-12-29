@@ -90,12 +90,16 @@ const char kPageAgentScript[] =
     "document.addEventListener('submit',function(e){login(e.target);},true);"
     "document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button,input[type=submit],[role=button]');if(b)login(b.closest('form'));},true);"
     "document.addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.type==='password')login(e.target.form);},true);"
-    // Whether a video is playing, for the screen to stay on. Media events do not bubble, so they are caught on the way
-    // down.
-    "var video=false;"
-    "function sendVideo(){var v=Array.prototype.some.call(document.querySelectorAll('video'),function(m){return !m.paused&&!m.ended&&m.videoWidth>0;});"
+    // Whether a video is playing, for the screen to stay on: 1 with sound, 2 only muted ones, 0 none. Media events
+    // do not bubble, so they are caught on the way down. One the page takes out of the document is paused out of the
+    // document's sight, so a playing video is also listened to itself. A timer, as a hidden page gets no frames.
+    "var video=0,watched=new WeakSet(),queued=0,media=['playing','pause','ended','emptied','volumechange'];"
+    "function later(){if(!queued)queued=setTimeout(sendVideo,0)||1;}"
+    "function watch(m){if(watched.has(m))return;watched.add(m);media.forEach(function(t){m.addEventListener(t,later);});}"
+    "function sendVideo(){queued=0;var v=0;Array.prototype.forEach.call(document.querySelectorAll('video'),function(m){"
+    "if(m.paused||m.ended||!m.videoWidth)return;watch(m);if(!m.muted&&m.volume>0)v=1;else if(!v)v=2;});"
     "if(v!==video){video=v;post('video',v);}}"
-    "['playing','pause','ended','emptied'].forEach(function(t){document.addEventListener(t,function(){soon('video',sendVideo);},true);});"
+    "media.forEach(function(t){document.addEventListener(t,later,true);});"
     "sendVideo();"
     // The search engines the page describes (OpenSearch), which the settings then offer. Once its head is there.
     "var engines='';"
@@ -378,8 +382,8 @@ void WebPage::onLoadingChanged(EngineViewLoadRequest *loadRequest)
         // offered for saving now that it has gone on.
         offerCapturedLogin();
         handleJsSelectionClear();
-        if (m_playsVideo) {
-            m_playsVideo = false;
+        if (m_videoState) {
+            m_videoState = 0;
             updateMediaState();
         }
         if (!m_permissionQuestions.isEmpty())
@@ -757,8 +761,12 @@ void WebPage::updateMediaState()
 {
     // NB: The engine reports sound, not video; the page agent reports the page's own videos. A page in fullscreen is
     //     nearly always showing one (a video in a frame included), and a page that wants the screen on asks for it.
+    //     Muted videos alone (autoplaying clips and adverts) neither keep the screen on nor count as playing, although
+    //     the engine holds a wake lock for one that has a sound track.
     bool audio = m_playsAudio;
-    bool video = m_keepsScreenOn || m_playsVideo || (m_fullscreen && m_playsAudio);
+    bool mutedOnly = m_videoState == 2 && !m_playsAudio;
+    bool video = m_videoState == 1 || (m_keepsScreenOn && !mutedOnly)
+            || (m_fullscreen && (m_playsAudio || m_videoState));
     if (audio != m_mediaAudioActive) {
         m_mediaAudioActive = audio;
         emit mediaAudioActiveChanged();
@@ -1507,7 +1515,7 @@ void WebPage::pageMessage(const QString &kind, const QJsonValue &data)
         if (position.size() == 3)
             emit scrollPositionChanged(position.at(0).toDouble(), position.at(1).toDouble(), position.at(2).toDouble());
     } else if (kind == QLatin1String("video")) {
-        m_playsVideo = data.toBool();
+        m_videoState = data.toInt();
         updateMediaState();
     } else if (kind == QLatin1String("search")) {
         offerSearchEngines(data.toArray());

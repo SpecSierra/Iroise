@@ -442,7 +442,7 @@ private:
     bool m_fullscreen = false;
     bool m_playsAudio = false;
     bool m_keepsScreenOn = false;
-    bool m_playsVideo = false;
+    int m_videoState = 0;
     void pageFullscreenChanged(bool fullscreen) override;
     void faviconReceived(const QString &dataUrl) override { setFavicon(dataUrl); }
     void mediaStateChanged(bool playsAudio, bool keepsScreenOn) override;
