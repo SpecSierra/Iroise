@@ -10,8 +10,26 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this file,
  * You can obtain one at http://mozilla.org/MPL/2.0/. */
 
+#include <QDir>
+#include <QFile>
+#include <QSet>
+#include <QStandardPaths>
 #include "persistenttabmodel.h"
 #include "dbmanager.h"
+
+// Screenshots of tabs that no longer exist (closed with all the others, or left by a crash).
+static void removeOrphanThumbnails(const QList<Tab> &tabs)
+{
+    QSet<QString> used;
+    for (const Tab &tab : tabs)
+        used.insert(tab.thumbnailPath());
+
+    const QDir directory(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/thumbnails"));
+    for (const QFileInfo &file : directory.entryInfoList(QDir::Files)) {
+        if (!used.contains(file.absoluteFilePath()))
+            QFile::remove(file.absoluteFilePath());
+    }
+}
 
 PersistentTabModel::PersistentTabModel(int nextTabId)
     : DeclarativeTabModel(nextTabId)
@@ -71,6 +89,7 @@ void PersistentTabModel::tabsAvailable(const QList<Tab> &tabs)
 
     // Startup should be synced to this.
     if (!m_loaded) {
+        removeOrphanThumbnails(tabs);
         m_loaded = true;
         emit loadedChanged();
     }

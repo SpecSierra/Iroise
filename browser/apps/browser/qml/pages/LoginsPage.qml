@@ -71,7 +71,7 @@ Page {
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
             // icon-m-warning, not icon-l-: the -m- variant is the one already
-            // proven present in this theme (TlsErrorBanner, CertificateInfo).
+            // proven present in this theme (CertificateInfo).
             source: "image://theme/icon-m-warning?" + Theme.errorColor
         }
 
@@ -123,6 +123,8 @@ Page {
                     gate.error = true
                     passwordField.text = ""
                     passwordField.focus = true
+                } else {
+                    gate.clearFields()
                 }
             } else {
                 if (passwordField.text.length < 4) {
@@ -133,8 +135,20 @@ Page {
                     gate.mismatch = true
                     return
                 }
-                loginModel.createVault(passwordField.text)
+                if (loginModel.createVault(passwordField.text)) {
+                    gate.clearFields()
+                }
             }
+        }
+
+        function clearFields() {
+            passwordField.text = ""
+            confirmField.text = ""
+        }
+
+        Connections {
+            target: loginModel
+            onLockedChanged: gate.clearFields()
         }
 
         property bool error: false

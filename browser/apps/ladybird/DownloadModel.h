@@ -75,6 +75,8 @@ public:
     Q_INVOKABLE void clearFinished();
 
     void report(int downloadId, int status, const QByteArray& json);
+    // The engine went away, and the next one numbers its downloads afresh.
+    void engineGone();
 
 signals:
     void activeCountChanged();
@@ -108,7 +110,9 @@ private:
     Download* unlisted(int downloadId);
     int rowOf(int downloadId) const;
     void list(const Download&);
-    void moveToDownloads(Download&);
+    // False, with the download marked failed, if its file could not be put there.
+    bool moveToDownloads(Download&);
+    bool takeStartedByUser(const QString& url);
     void discard(const Download&);
     void askNext();
     void sample(Download&);
@@ -118,7 +122,10 @@ private:
     QVector<Download> m_downloads;
     // In the order they came, the first is the one asked about.
     QVector<Download> m_unlisted;
-    QStringList m_startedByUser;
+    // (url, milliseconds on m_clock) of what the user asked for and the engine has yet to report.
+    QVector<QPair<QString, qint64>> m_startedByUser;
+    // Rows of an engine that is gone take ids below -1, which no engine gives out.
+    int m_goneId = -1;
     QString m_incoming;
     QString m_downloadsFolder;
     QElapsedTimer m_clock;

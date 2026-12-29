@@ -146,12 +146,11 @@ itself, about 55 MB of memory per process with the full set.
 opened with a master password). A saved login is filled in only when you touch a login field yourself, and only
 on the secure site it was saved for, which is always taken from the tab's address, never from the page.
 
-**Certificates.** A site whose certificate cannot be checked ends on the engine's error page, and the interface
-offers to continue anyway. Since a page could pretend to be that error page, the interface first checks the
-site's certificate with a connection of its own. If you accept, the engine trusts that certificate's public key
-for the site, and no other, for the rest of the run: a different certificate is refused before anything is sent,
-and the interface asks again about it. What is accepted in a private tab holds for private tabs only. Clearing
-site data forgets it, and so does closing the last private tab for what was accepted there.
+**Certificates.** A site whose certificate fails verification gets the engine's own warning page
+(`about:certificate`), which says what is wrong and lets you trust it until the browser closes; the front end turns
+on the two engine settings that offer this. Only the user can answer it, the trust is for the certificate that was
+shown, and private tabs keep theirs apart. The security panel looks at the site's certificate over a connection of
+the interface's own (not from a private tab).
 
 **The camera notch.** The page is kept out of the strip of screen the notch is in, and that strip is painted in
 the page's own colour, so the page still seems to reach the edge.
@@ -176,7 +175,6 @@ Each patch in `patches/` does one thing:
 | 0002 | fits the garbage collector's memory reservation into the phone's smaller address space |
 | 0007 | lets the compositor's sandbox talk to the phone's GPU and buffer drivers |
 | 0009 | paints with OpenGL ES through libhybris instead of Vulkan |
-| 0010 | trusts a certificate the user accepted, for that site and that public key only |
 | 0011 | runs every engine process from the one executable |
 | 0012 | presents the engine as a touch phone |
 | 0013 | tells sites the user's colour scheme up front, so they can send their dark pages |
@@ -190,6 +188,12 @@ Each patch in `patches/` does one thing:
 | 0021 | lets a finger's touch events and `touch-action` decide its scroll, which fires no `wheel` event ([TOUCH.md](TOUCH.md)) |
 | 0022 | adds `ontouchstart` and the rest, by which a phone's pages find the touch screen ([TOUCH.md](TOUCH.md)) |
 | 0023 | closes the connections a network change stranded (a VPN going up or down), so that they reconnect |
+| 0024 | lets the sandbox's file broker answer who it runs as, which a library the system preloads asks |
+| 0027 | lets the compositor open its own files, as Android's binder requires: **no file sandbox for it**, only seccomp |
+| 0028 | fits the JavaScript parser's and compiler's memory zones into the phone's smaller address space |
+| 0029 | builds the camera server without PipeWire |
+| 0030 | quiets a GCC 14 false positive that stops the build |
+| 0033 | a GCC build fix |
 
 `patches/vcpkg-skia-gl-without-system-libraries.patch` builds Skia's OpenGL backend without linking a GL library,
 for the reason above.

@@ -360,14 +360,13 @@ void DBWorker::navigateTo(int tabId, const QString &url, const QString &title, c
         return;
     }
 
-    clearDeprecatedTabHistory(tabId, currentLink.linkId());
-
     int linkId = createLink(url, title, path);
 
     int historyId = addToTabHistory(tabId, linkId);
     addHistoryEntry(url, title);
     if (historyId > 0) {
         updateTab(tabId, historyId);
+        pruneTabHistory(tabId, historyId);
     } else {
         qWarning() << Q_FUNC_INFO << "failed to add url to tab history" << url;
     }
@@ -396,14 +395,21 @@ Link DBWorker::getCurrentLink(int tabId)
     return Link();
 }
 
-void DBWorker::clearDeprecatedTabHistory(int tabId, int currentLinkId)
+// Back and forward are the engine's: the database only ever reads a tab's current entry.
+void DBWorker::pruneTabHistory(int tabId, int keepHistoryId)
 {
-#if DEBUG_LOGS
-    qDebug() << "tab id:" << tabId << "current link id:" << currentLinkId;
-#endif
-    QSqlQuery query = prepare("DELETE FROM tab_history WHERE tab_id = ? AND link_id > ?;");
+    QSqlQuery query = prepare("DELETE FROM link WHERE link_id IN "
+                              "(SELECT link_id FROM tab_history WHERE tab_id = ? AND id != ?) "
+                              "AND link_id NOT IN (SELECT link_id FROM tab_history WHERE tab_id != ? OR id = ?);");
     query.bindValue(0, tabId);
-    query.bindValue(1, currentLinkId);
+    query.bindValue(1, keepHistoryId);
+    query.bindValue(2, tabId);
+    query.bindValue(3, keepHistoryId);
+    execute(query);
+
+    query = prepare("DELETE FROM tab_history WHERE tab_id = ? AND id != ?;");
+    query.bindValue(0, tabId);
+    query.bindValue(1, keepHistoryId);
     execute(query);
 }
 

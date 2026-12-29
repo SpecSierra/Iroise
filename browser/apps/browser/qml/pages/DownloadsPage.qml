@@ -45,7 +45,7 @@ Page {
             readonly property bool done: model.status === DownloadModel.Completed
 
             function open() {
-                Qt.openUrlExternally("file://" + model.path)
+                Qt.openUrlExternally("file://" + model.path.split("/").map(encodeURIComponent).join("/"))
             }
 
             contentHeight: column.height + 2 * Theme.paddingMedium

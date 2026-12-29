@@ -9,6 +9,7 @@
 #include <UI/SFOS/EmbeddedHost.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -46,6 +47,8 @@ EmbeddedHost::~EmbeddedHost()
         m_notifier->close();
     if (m_write_notifier)
         m_write_notifier->close();
+    for (auto const& frame : m_frames)
+        ::close(frame.value.fd);
     if (m_fd >= 0)
         ::close(m_fd);
 }
@@ -84,17 +87,64 @@ EmbeddedHost::Sent EmbeddedHost::write(lb_embed_header const& header, StringView
 
 void EmbeddedHost::send(lb_embed_header const& header, StringView text, int fd)
 {
-    // A frame the app is too busy to take is left out; the next one replaces it. It also must not overtake a message
-    // still waiting.
+    // A frame the app is too busy to take waits, and the next one of its view takes its place: a page that stops
+    // changing would otherwise stay stale on screen. It also must not overtake a message still waiting.
     if (header.type == LB_EMBED_FRAME) {
-        if (m_pending.is_empty())
-            (void)write(header, text, fd);
+        forget_frame(header.view);
+        if (m_pending.is_empty() && write(header, text, fd) != Sent::WouldBlock)
+            return;
+        auto copy = ::fcntl(fd, F_DUPFD_CLOEXEC, 0);
+        if (copy < 0)
+            return;
+        m_frames.set(header.view, { header, MUST(ByteBuffer::copy(text.bytes())), copy });
+        m_write_notifier->set_enabled(true);
         return;
     }
     if (m_pending.is_empty() && write(header, text, fd) != Sent::WouldBlock)
         return;
+    drop_outdated(header);
+    // NB: Page messages come as fast as a page's scripts make them; they are hints, and left out once too many wait.
+    if (header.type == LB_EMBED_PAGE_MESSAGE && m_pending_bytes > 1 * MiB)
+        return;
     m_pending.append({ header, MUST(ByteBuffer::copy(text.bytes())) });
+    m_pending_bytes += sizeof(header) + text.length();
     m_write_notifier->set_enabled(true);
+}
+
+// Of what only says how a view is now, one still waiting is dropped for the newer one, so that a page that changes its
+// title or address in a loop does not grow the queue. Not across the view's load and commit messages, whose order to
+// these the app goes by.
+void EmbeddedHost::drop_outdated(lb_embed_header const& header)
+{
+    switch (header.type) {
+    case LB_EMBED_URL:
+    case LB_EMBED_TITLE:
+    case LB_EMBED_FAVICON:
+    case LB_EMBED_PAGE_COLOR:
+    case LB_EMBED_HISTORY:
+        break;
+    default:
+        return;
+    }
+    for (size_t i = m_pending.size(); i > 0; --i) {
+        auto const& other = m_pending[i - 1].header;
+        if (other.view != header.view)
+            continue;
+        if (other.type == LB_EMBED_COMMIT || other.type == LB_EMBED_LOADING)
+            return;
+        // NB: The page colour's a says which of its two colours it is.
+        if (other.type == header.type && (header.type != LB_EMBED_PAGE_COLOR || other.a == header.a)) {
+            m_pending_bytes -= sizeof(lb_embed_header) + m_pending[i - 1].text.size();
+            m_pending.remove(i - 1);
+            return;
+        }
+    }
+}
+
+void EmbeddedHost::forget_frame(u32 view)
+{
+    if (auto frame = m_frames.take(view); frame.has_value())
+        ::close(frame->fd);
 }
 
 void EmbeddedHost::flush_pending()
@@ -103,7 +153,15 @@ void EmbeddedHost::flush_pending()
         auto const& pending = m_pending.first();
         if (write(pending.header, StringView { pending.text.bytes() }, -1) == Sent::WouldBlock)
             return;
+        m_pending_bytes -= sizeof(lb_embed_header) + pending.text.size();
         m_pending.take_first();
+    }
+    while (!m_frames.is_empty()) {
+        auto view = m_frames.begin()->key;
+        auto const& frame = m_frames.begin()->value;
+        if (write(frame.header, StringView { frame.text.bytes() }, frame.fd) == Sent::WouldBlock)
+            return;
+        forget_frame(view);
     }
     m_write_notifier->set_enabled(false);
 }

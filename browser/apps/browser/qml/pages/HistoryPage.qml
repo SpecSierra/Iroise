@@ -82,12 +82,12 @@ Page {
         PullDownMenu {
             visible: view.model && view.model.count
             MenuItem {
-                //% "Clear history"
+                //% "Clear history and close tabs"
                 text: qsTrId("sailfish_browser-me-clear-history")
                 onClicked: {
                     root.remorse = Remorse.popupAction(
                                 root,
-                                //% "Cleared history"
+                                //% "Cleared history and closed tabs"
                                 qsTrId("sailfish_browser-cleared-history"),
                                 function() {
                                     model.clear()

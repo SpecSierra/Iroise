@@ -9,6 +9,7 @@
 #include <AK/ByteString.h>
 #include <AK/Error.h>
 #include <AK/Function.h>
+#include <AK/HashMap.h>
 #include <AK/NonnullOwnPtr.h>
 #include <AK/RefPtr.h>
 #include <AK/StringView.h>
@@ -49,17 +50,26 @@ private:
     void send(lb_embed_header const&, StringView text = {}, int fd = -1);
     Sent write(lb_embed_header const&, StringView text, int fd);
     void flush_pending();
+    void drop_outdated(lb_embed_header const&);
+    void forget_frame(u32 view);
     void receive();
 
     int m_fd { -1 };
     RefPtr<Core::Notifier> m_notifier;
-    // Messages the app was too busy to take, sent in order once the socket has room again. Never frames: a frame
-    // the app cannot take now is replaced by the next one.
+    // Messages the app was too busy to take, sent in order once the socket has room again.
     struct Pending {
         lb_embed_header header;
         ByteBuffer text;
     };
     Vector<Pending> m_pending;
+    size_t m_pending_bytes { 0 };
+    // Each view's last frame the app has not taken, with a descriptor of its buffer of our own.
+    struct Frame {
+        lb_embed_header header;
+        ByteBuffer text;
+        int fd;
+    };
+    HashMap<u32, Frame> m_frames;
     RefPtr<Core::Notifier> m_write_notifier;
 };
 

@@ -29,7 +29,8 @@ ListItem {
         }
 
         webView.tabModel.newTab(model.url, true)
-        pageStack.pop()
+        // Past the parent folders too.
+        pageStack.pop(pageStack.find(function(candidate) { return candidate.isBrowserPage === true }))
     }
 
     // By id, not url: folders have no url, and the same url can be filed in

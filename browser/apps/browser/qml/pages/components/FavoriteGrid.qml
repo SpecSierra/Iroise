@@ -96,7 +96,8 @@ Shared.IconGrid {
                                        "description": qsTrId("sailfish_browser-he-edit-bookmark"),
                                        "url": url,
                                        "title": title,
-                                       "index": index,
+                                       // The grid shows a filtered model; edit() takes a source row.
+                                       "index": bookmarkModel.indexOfId(model.bookmarkId),
                                    })
         }
 
@@ -109,7 +110,7 @@ Shared.IconGrid {
                                 "delegate": favoriteItem,
                                 "title": model.title,
                                 "url": model.url,
-                                "index": model.index
+                                "bookmarkId": model.bookmarkId
                             })
             }
         }

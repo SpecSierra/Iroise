@@ -144,7 +144,7 @@ void DownloadModel::setFolders(const QString& incoming, const QString& downloads
 
 void DownloadModel::start(const QString& url, bool isPrivate)
 {
-    m_startedByUser.append(url);
+    m_startedByUser.append(qMakePair(url, m_clock.elapsed()));
     // A private tab's download goes out with the private session's cookies, not the user's own.
     LadybirdEngine::instance()->send(0, LB_EMBED_DOWNLOAD_START, isPrivate ? 1 : 0, 0, 0, 0, 0, url.toUtf8());
 }
@@ -224,13 +224,59 @@ void DownloadModel::list(const Download& saved)
     if (download.status == Completed)
         moveToDownloads(download);
     emit dataChanged(index(0), index(0));
+    // NB: The status says whether the move worked.
     emit finished(QFileInfo(download.path).fileName(), download.path, download.status == Completed);
 }
 
-void DownloadModel::moveToDownloads(Download& download)
+bool DownloadModel::takeStartedByUser(const QString& url)
+{
+    // NB: A request the engine never acted on must not speak for a page's download of the same address later.
+    const qint64 oldest = m_clock.elapsed() - 120000;
+    for (int i = m_startedByUser.size() - 1; i >= 0; --i) {
+        if (m_startedByUser.at(i).second < oldest)
+            m_startedByUser.removeAt(i);
+    }
+    for (int i = 0; i < m_startedByUser.size(); ++i) {
+        if (m_startedByUser.at(i).first == url) {
+            m_startedByUser.removeAt(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+void DownloadModel::engineGone()
+{
+    m_startedByUser.clear();
+    for (const Download& download : m_unlisted)
+        discard(download);
+    const bool wasAsking = askingId() != -1;
+    m_unlisted.clear();
+    if (wasAsking)
+        emit askingChanged();
+    for (int row = 0; row < m_downloads.size(); ++row) {
+        Download& download = m_downloads[row];
+        download.id = --m_goneId;
+        const bool wasActive = download.status == InProgress;
+        if (wasActive) {
+            download.status = Failed;
+            download.error = tr("The browser engine stopped");
+            download.samples.clear();
+            download.speed = -1;
+        }
+        emit dataChanged(index(row), index(row));
+        if (wasActive) {
+            emit activeCountChanged();
+            emit finished(QFileInfo(download.path).fileName(), download.path, false);
+        }
+    }
+    updateTicking();
+}
+
+bool DownloadModel::moveToDownloads(Download& download)
 {
     if (m_incoming.isEmpty() || !download.path.startsWith(m_incoming + QLatin1Char('/')))
-        return;
+        return true;
     const QFileInfo file(download.path);
     // NB: Never over a file the user has: "name (2).ext" and on.
     const QString base = file.completeBaseName();
@@ -241,11 +287,16 @@ void DownloadModel::moveToDownloads(Download& download)
     if (!QFile::rename(download.path, target)) {
         if (!QFile::copy(download.path, target)) {
             qWarning("DownloadModel: cannot move %s into %s", qPrintable(download.path), qPrintable(m_downloadsFolder));
-            return;
+            // A copy cut short (a full disk) is no file of the user's.
+            QFile::remove(target);
+            download.status = Failed;
+            download.error = tr("Could not save into the Downloads folder");
+            return false;
         }
         QFile::remove(download.path);
     }
     download.path = target;
+    return true;
 }
 
 // The speed over the last three seconds: from the newest sample before them (so that a download that just stalled
@@ -333,7 +384,7 @@ void DownloadModel::report(int downloadId, int status, const QByteArray& json)
         download.id = downloadId;
         download.url = state.value(QStringLiteral("url")).toString();
         update(download);
-        if (m_startedByUser.removeOne(download.url)) {
+        if (takeStartedByUser(download.url)) {
             download.decision = Decision::Save;
             list(download);
             return;

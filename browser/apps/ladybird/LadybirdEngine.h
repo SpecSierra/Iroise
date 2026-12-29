@@ -62,6 +62,8 @@ public:
         double scale = 0, const QByteArray& text = QByteArray());
 
     bool isConnected() const { return m_connection >= 0; }
+    // Goes up each time the engine goes away: a view made under an earlier number is gone with its engine.
+    int generation() const { return m_generation; }
 
     // A view the engine opened for a page (LB_EMBED_NEW_VIEW) belongs to whoever claims it; what the engine says
     // about it until then is kept for them.
@@ -69,7 +71,7 @@ public:
 
 signals:
     void connectedChanged();
-    void viewOffered(quint32 view);
+    void viewOffered(quint32 view, bool isPrivate);
     // A new engine took over from one that went away; the views have to be made again.
     void restarted();
 
@@ -117,6 +119,8 @@ private:
     QVector<qint64> m_recentRestarts;
     bool m_restarting = false;
     bool m_gaveUp = false;
+    bool m_handlingGone = false;
+    int m_generation = 0;
 
     QHash<quint32, LadybirdEngineClient*> m_views;
     QHash<quint32, QVector<QPair<lb_embed_header, QString>>> m_unclaimedViews;

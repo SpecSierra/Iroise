@@ -55,11 +55,6 @@ enum lb_embed_message_type {
     LB_EMBED_SET_SITE_OPTIONS = 30,           /* text = JSON {"userAgents": {host: name of one of the engine's
                                                  user agent presets}, "noScript": [hosts]}; a host also covers
                                                  its subdomains */
-    LB_EMBED_SET_CERTIFICATE_EXCEPTIONS = 33, /* text = the certificates the user chose to trust although they
-                                                 could not be verified, one per line: host, tab, the public
-                                                 key's pin ("sha256//" and the base64 SHA-256 of the DER
-                                                 SubjectPublicKeyInfo), tab, then "private" if it was accepted
-                                                 in a private tab (it holds for private tabs only) or nothing */
     LB_EMBED_GEOLOCATION_POSITION = 29,       /* a = the request's id (LB_EMBED_GEOLOCATION_START); b = 0, or why
                                                  there is no position (1 denied, 2 unavailable, 3 timed out);
                                                  text = JSON {"latitude", "longitude", "accuracy" (metres), and
@@ -123,7 +118,8 @@ enum lb_embed_message_type {
     LB_EMBED_PAGE_COLOR = 115,    /* a = lb_embed_page_color; text = the colour as #rrggbb, empty when the page
                                      no longer names one */
     LB_EMBED_NEW_VIEW = 122,      /* the engine opened this view for a page (a link with a target, window.open);
-                                     a = 1 to show it now. The app adopts it as a new tab and sends its size. */
+                                     a = 1 to show it now, b = 1 if it is a private view. The app adopts it as a new
+                                     tab of that mode and sends its size. */
     LB_EMBED_CLOSE_VIEW = 123,    /* the page asked to close its view (window.close) */
     LB_EMBED_COMMIT = 125,        /* the document a load started (LB_EMBED_LOADING) is now the view's: frames
                                      from here on are of the new page */

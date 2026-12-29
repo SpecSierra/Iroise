@@ -11,6 +11,8 @@
 
 #include <QCoreApplication>
 #include <QDirIterator>
+#include <QStandardPaths>
+#include <QDir>
 #include <QtConcurrent>
 #include <QFutureWatcher>
 #include "browserpaths.h"
@@ -101,6 +103,9 @@ void SettingManager::onAboutToQuit()
     // DBManager worker thread is still running at aboutToQuit, so the
     // blocking call it makes internally completes normally.
     DBManager::instance()->removeAllTabs();
+    // The tabs' screenshots (WebPage::captureThumbnail) go with them.
+    QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/thumbnails"))
+            .removeRecursively();
 }
 
 // What the engine keeps on disk, in the directories LadybirdEngine gives it.

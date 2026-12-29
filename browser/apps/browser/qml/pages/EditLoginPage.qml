@@ -24,10 +24,18 @@ Dialog {
     property alias username: usernameField.text
     property alias password: passwordField.text
 
-    canAccept: creating
-               ? (hostname.length > 0 && loginModel.canAdd(hostname, username))
-               : loginModel.canModify(uid, username, password)
-    onAcceptBlocked: usernameField.errorHighlight = true
+    // The vault locks when the app leaves the foreground, and nothing can be saved into it then.
+    canAccept: !loginModel.locked
+               && (creating ? (hostname.length > 0 && loginModel.canAdd(hostname, username))
+                            : loginModel.canModify(uid, username, password))
+    onAcceptBlocked: {
+        if (loginModel.locked) {
+            unlockField.errorHighlight = true
+            unlockField.focus = true
+        } else {
+            usernameField.errorHighlight = true
+        }
+    }
     onAccepted: {
         if (creating)
             loginModel.add(hostname, username, password)
@@ -50,6 +58,24 @@ Dialog {
                        ? qsTrId("sailfish_browser-me-login_add_login")
                        //% "Edit login"
                        : qsTrId("sailfish_browser-me-login_edit_login")
+            }
+
+            PasswordField {
+                id: unlockField
+
+                visible: loginModel.locked
+                width: parent.width
+                label: qsTrId("sailfish_browser-la-login_master_password")
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: {
+                    if (loginModel.unlock(text)) {
+                        text = ""
+                        focus = false
+                    } else {
+                        errorHighlight = true
+                    }
+                }
+                onTextChanged: errorHighlight = false
             }
 
             TextField {

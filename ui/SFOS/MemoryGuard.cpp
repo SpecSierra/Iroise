@@ -55,10 +55,14 @@ static Optional<u64> resident_memory(pid_t pid)
     return static_cast<u64>(resident) * page_size();
 }
 
-NonnullRefPtr<Core::Timer> start_memory_guard()
+NonnullRefPtr<Core::Timer> start_memory_guard(Function<bool()> any_view_shown)
 {
     auto limit = memory_limit();
-    auto timer = Core::Timer::create_repeating(AK::Duration::from_seconds(2), [limit] {
+    // NB: With nothing on screen it looks on every fifth tick only; a timer that runs anyway wakes the phone less
+    //     than one restarted at another rate would need code for.
+    auto timer = Core::Timer::create_repeating(AK::Duration::from_seconds(2), [limit, any_view_shown = move(any_view_shown), ticks = 0]() mutable {
+        if (!any_view_shown() && ++ticks % 5 != 0)
+            return;
         WebView::Application::process_manager().for_each_process([&](WebView::Process& process) {
             switch (process.type()) {
             case WebView::ProcessType::WebContent:

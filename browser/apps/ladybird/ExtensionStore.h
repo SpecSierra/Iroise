@@ -116,6 +116,8 @@ private:
     QList<Entry> m_rows;      // the current search results
     QNetworkAccessManager *m_network = nullptr;
     QList<QPointer<QNetworkReply>> m_inFlight;
+    QPointer<QNetworkReply> m_searchReply;
+    void cancelSearch();
     QString m_status;
     QString m_installing;     // slug currently being downloaded
     int m_pending = 0;

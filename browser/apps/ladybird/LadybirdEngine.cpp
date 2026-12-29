@@ -19,6 +19,7 @@
 #include <QProcessEnvironment>
 #include <QSocketNotifier>
 #include <QStandardPaths>
+#include <QTimer>
 
 #include <errno.h>
 #include <fcntl.h>
@@ -41,6 +42,21 @@ LadybirdEngine* LadybirdEngine::instance()
 LadybirdEngine::LadybirdEngine(QObject* parent)
     : QObject(parent)
 {
+    // An engine that dies before it connects closes no socket of ours; only its process says so. Once connected,
+    // the socket does (engineGone). NB: Later, as a process is not started anew from within its own signal.
+    auto diedUnconnected = [this] {
+        QTimer::singleShot(0, this, [this] {
+            if (m_connection < 0 && !m_gaveUp && !m_handlingGone && m_process.state() == QProcess::NotRunning)
+                engineGone();
+        });
+    };
+    connect(&m_process, static_cast<void (QProcess::*)(int, QProcess::ExitStatus)>(&QProcess::finished), this,
+        [diedUnconnected](int, QProcess::ExitStatus) { diedUnconnected(); });
+    connect(&m_process, static_cast<void (QProcess::*)(QProcess::ProcessError)>(&QProcess::error), this,
+        [diedUnconnected](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart)
+                diedUnconnected();
+        });
     start();
 }
 
@@ -157,12 +173,19 @@ void LadybirdEngine::launch()
 void LadybirdEngine::engineGone()
 {
     qWarning("LadybirdEngine: the engine went away");
-    m_connectionNotifier->setEnabled(false);
-    m_connectionNotifier->deleteLater();
-    m_connectionNotifier = nullptr;
-    ::close(m_connection);
-    m_connection = -1;
-    emit connectedChanged();
+    m_handlingGone = true;
+    ++m_generation;
+    // What waited for that engine goes with it; what is sent from here on is for the next.
+    m_queue.clear();
+    if (m_connection >= 0) {
+        m_connectionNotifier->setEnabled(false);
+        m_connectionNotifier->deleteLater();
+        m_connectionNotifier = nullptr;
+        ::close(m_connection);
+        m_connection = -1;
+        emit connectedChanged();
+    }
+    DownloadModel::instance()->engineGone();
 
     for (const Mapping& mapping : m_mappings) {
         for (LadybirdEngineClient* client : m_views)
@@ -191,14 +214,16 @@ void LadybirdEngine::engineGone()
         qWarning("LadybirdEngine: the engine keeps going away; not starting it again");
         m_gaveUp = true;
         m_queue.clear();
+        m_handlingGone = false;
         return;
     }
-    if (!m_process.waitForFinished(2000)) {
+    if (m_process.state() != QProcess::NotRunning && !m_process.waitForFinished(2000)) {
         m_process.kill();
         m_process.waitForFinished(1000);
     }
     m_restarting = true;
     launch();
+    m_handlingGone = false;
 }
 
 void LadybirdEngine::acceptEngine()
@@ -223,7 +248,6 @@ void LadybirdEngine::acceptEngine()
 
     // NB: A new engine knows nothing yet: the app's settings go first, then the views make themselves anew.
     if (m_restarting) {
-        m_queue.clear();
         for (const Queued& setting : m_settings)
             write(setting.header, setting.text);
     }
@@ -266,7 +290,6 @@ bool LadybirdEngine::isSetting(lb_embed_message_type type)
     case LB_EMBED_SET_COOKIE_BANNER_BLOCKING:
     case LB_EMBED_SET_BLOCKER_FILTERS:
     case LB_EMBED_SET_SITE_OPTIONS:
-    case LB_EMBED_SET_CERTIFICATE_EXCEPTIONS:
     case LB_EMBED_SET_DARK_MODE:
     case LB_EMBED_SET_GLOBAL_PRIVACY_CONTROL:
         return true;
@@ -408,7 +431,7 @@ void LadybirdEngine::receive()
                 LadybirdGeolocation::instance()->stop(header.a);
             } else if (header.type == LB_EMBED_NEW_VIEW && header.view >= LB_EMBED_FIRST_ENGINE_VIEW) {
                 m_unclaimedViews.insert(header.view, {});
-                emit viewOffered(header.view);
+                emit viewOffered(header.view, header.b != 0);
             } else if (LadybirdEngineClient* client = m_views.value(header.view)) {
                 size_t textLength = qMin(static_cast<size_t>(header.text_length), static_cast<size_t>(length) - sizeof(lb_embed_header));
                 client->engineMessage(header, QString::fromUtf8(buffer.text, static_cast<int>(textLength)));

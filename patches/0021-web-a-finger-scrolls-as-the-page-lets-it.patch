@@ -126,7 +126,7 @@ index c34d353c87..ac8ce531d6 100644
  
              Optional<RemoteInputEventTarget> remote_target;
 diff --git a/Libraries/LibWeb/Page/EventHandler.cpp b/Libraries/LibWeb/Page/EventHandler.cpp
-index 0bf9f3edef..4c7f32add1 100644
+index 0bf9f3e..a41b3bd 100644
 --- a/Libraries/LibWeb/Page/EventHandler.cpp
 +++ b/Libraries/LibWeb/Page/EventHandler.cpp
 @@ -18,12 +18,14 @@
@@ -154,7 +154,25 @@ index 0bf9f3edef..4c7f32add1 100644
          record_last_known_mouse_position(visual_viewport_position, screen_position, buttons, modifiers);
  
      if (should_ignore_device_input_event())
-@@ -1199,8 +1202,13 @@ EventResult EventHandler::handle_mousewheel(CSSPixelPoint visual_viewport_positi
+@@ -1017,6 +1020,17 @@ EventResult EventHandler::handle_mousewheel(CSSPixelPoint visual_viewport_positi
+     if (!document->is_fully_active())
+         return EventResult::Dropped;
+ 
++    // NB: A finger that has scroll steps has moved past a tap's reach. It makes no click even where the page keeps it
++    //     by touch-action alone, as in other browsers (Iroise, patches/0021).
++    if (m_navigable->page().handling_touch_scroll()) {
++        for (auto const& navigable : m_navigable->page().hosted_navigables()) {
++            for (auto const& entry : navigable->event_handler().m_additional_pointers) {
++                if (entry.value->state.active && entry.value->state.properties.pointer_type == PointerType::Touch)
++                    entry.value->state.suppress_click = true;
++            }
++        }
++    }
++
+     bool wheel_event_has_delta = wheel_delta_x != 0 || wheel_delta_y != 0;
+     auto has_compositor = m_navigable->has_compositor_context();
+     auto operation_tracking = async_scroll_operation
+@@ -1199,8 +1213,13 @@ EventResult EventHandler::handle_mousewheel(CSSPixelPoint visual_viewport_positi
      // rotation, so no wheel event goes to the page for it. A page could otherwise take one for the start of a scroll,
      // and handle the pinch that follows it as if it were part of that scroll.
      bool moves_along_an_axis = wheel_delta_x != 0 || wheel_delta_y != 0;
@@ -170,7 +188,7 @@ index 0bf9f3edef..4c7f32add1 100644
          if (dispatch_result == EventResult::Accepted)
              record_input_routing(InputRoutingDecision::DispatchedWheelEvent, {}, wheel_event_target_node);
          else if (dispatch_result == EventResult::Cancelled)
-@@ -3288,6 +3296,33 @@ void EventHandler::update_pointer_hover(Layout::BegunRead const& read, PointerSt
+@@ -3288,6 +3307,33 @@ void EventHandler::update_pointer_hover(Layout::BegunRead const& read, PointerSt
          dispatch(boundary, UIEvents::EventNames::pointerenter, previous, false);
  }
  
@@ -204,7 +222,7 @@ index 0bf9f3edef..4c7f32add1 100644
  // https://w3c.github.io/touch-events/#touchevent-interface
  bool EventHandler::dispatch_touch_event(PointerState& pointer, DOM::Node& target, Utf16FlyString const& name, MouseEventCoordinates const& coordinates, CSSPixelPoint screen_position)
  {
-@@ -3337,10 +3372,27 @@ bool EventHandler::dispatch_touch_event(PointerState& pointer, DOM::Node& target
+@@ -3337,10 +3383,27 @@ bool EventHandler::dispatch_touch_event(PointerState& pointer, DOM::Node& target
                  break;
              }
          }

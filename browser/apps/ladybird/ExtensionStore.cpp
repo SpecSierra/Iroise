@@ -280,7 +280,7 @@ void ExtensionStore::search(const QString &query)
     if (trimmed.isEmpty()) {
         // Nothing to fall back to: the store has no list of its own, so an
         // empty query empties the view.
-        cancel();
+        cancelSearch();
         beginResetModel();
         m_rows.clear();
         endResetModel();
@@ -293,7 +293,8 @@ void ExtensionStore::search(const QString &query)
         return;
     }
 
-    cancel();
+    // Only the search before: an install goes on.
+    cancelSearch();
     if (!m_searching) {
         m_searching = true;
         Q_EMIT searchingChanged();
@@ -312,10 +313,13 @@ void ExtensionStore::search(const QString &query)
 
     setPending(m_pending + 1);
     QNetworkReply *reply = get(url.toString());
+    m_searchReply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply, trimmed]() {
         reply->deleteLater();
         m_inFlight.removeAll(reply);
         setPending(m_pending - 1);
+        if (reply->error() == QNetworkReply::OperationCanceledError)
+            return;
 
         if (reply->error() != QNetworkReply::NoError) {
             setStatus(tr("Search failed: %1").arg(reply->errorString()));
@@ -337,14 +341,21 @@ void ExtensionStore::search(const QString &query)
     });
 }
 
+void ExtensionStore::cancelSearch()
+{
+    if (m_searchReply)
+        m_searchReply->abort();
+}
+
 void ExtensionStore::cancel()
 {
-    for (const QPointer<QNetworkReply> &reply : m_inFlight) {
+    // NB: abort() runs the reply's own handler at once, which takes it off m_inFlight and counts it done.
+    QList<QPointer<QNetworkReply>> replies;
+    replies.swap(m_inFlight);
+    for (const QPointer<QNetworkReply> &reply : replies) {
         if (reply)
             reply->abort();
     }
-    m_inFlight.clear();
-    setPending(0);
 }
 
 // --- install ----------------------------------------------------------------
@@ -423,7 +434,15 @@ void ExtensionStore::requestAddon(const QString &slug, bool forInstall)
             Q_EMIT installFailed(slug, error);
             return;
         }
-        startDownload(slug, url, file.value(QStringLiteral("hash")).toString(), name);
+        // A store package without its digest cannot be checked; only a link the user pasted goes unchecked.
+        const QString hash = file.value(QStringLiteral("hash")).toString();
+        if (hash.isEmpty()) {
+            const QString error = tr("%1 has no checksum and was not installed.").arg(name.isEmpty() ? slug : name);
+            setStatus(error);
+            Q_EMIT installFailed(slug, error);
+            return;
+        }
+        startDownload(slug, url, hash, name);
     });
 }
 

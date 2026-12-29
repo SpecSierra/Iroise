@@ -117,6 +117,9 @@ protected:
     void showKeyboard();
     void abandonTouch();
 
+    // A view of its own was just made in the engine (the first, or anew after the engine went away).
+    virtual void engineViewCreated() { }
+
     // LadybirdEngineClient
     void engineFrame(const LadybirdFrame&) override;
     void engineMessage(const lb_embed_header&, const QString& text) override;
@@ -157,7 +160,11 @@ private:
     void setLoadProgress(int);
     void setCovered(bool);
 
+    bool engineViewGone() const;
+
     quint32 m_view = 0;
+    // The engine's generation m_view was made in.
+    int m_generation = 0;
     // A view the engine opened for a page, which this one shows instead of asking for a view of its own.
     quint32 m_adoptedView = 0;
     QUrl m_url;

@@ -78,8 +78,10 @@ void EngineView::ensureEngineView()
     } else {
         m_view = LadybirdEngine::instance()->addView(this, QSize(static_cast<int>(width()), static_cast<int>(height())), m_deviceScaleFactor, m_privateBrowsing);
     }
+    m_generation = LadybirdEngine::instance()->generation();
     if (!m_engineVisible)
         sendToEngine(LB_EMBED_SET_VISIBLE, 0);
+    engineViewCreated();
     if (m_pendingUrl.isValid()) {
         QUrl url = m_pendingUrl;
         m_pendingUrl.clear();
@@ -99,7 +101,8 @@ void EngineView::setUrl(const QUrl& url)
         return;
     m_url = url;
     emit urlChanged();
-    if (!m_view) {
+    if (!m_view || engineViewGone()) {
+        // Loaded once there is a view (ensureEngineView, engineRestarted).
         m_pendingUrl = url;
         ensureEngineView();
         return;
@@ -129,6 +132,10 @@ void EngineView::goForward() { sendToEngine(LB_EMBED_GO_FORWARD); }
 void EngineView::reload()
 {
     // A view whose page crashed, or whose engine did, has nothing to reload: its page is loaded anew.
+    if (engineViewGone()) {
+        m_pendingUrl = m_url;
+        return;
+    }
     if (m_crashed && m_url.isValid()) {
         m_crashed = false;
         sendToEngine(LB_EMBED_LOAD, 0, 0, 0, 0, m_url.toString(QUrl::FullyEncoded).toUtf8());
@@ -137,16 +144,31 @@ void EngineView::reload()
     sendToEngine(LB_EMBED_RELOAD);
 }
 
+bool EngineView::engineViewGone() const
+{
+    return m_view && m_generation != LadybirdEngine::instance()->generation();
+}
+
 void EngineView::engineRestarted()
 {
-    if (!m_view)
+    // A view made while the engine was away is the new engine's already.
+    if (!engineViewGone())
         return;
     LadybirdEngine::instance()->forgetView(m_view);
     m_scripts.clear();
     m_frame = LadybirdFrame();
     m_view = LadybirdEngine::instance()->addView(this, QSize(static_cast<int>(width()), static_cast<int>(height())), m_deviceScaleFactor, m_privateBrowsing);
+    m_generation = LadybirdEngine::instance()->generation();
     if (!m_engineVisible)
         sendToEngine(LB_EMBED_SET_VISIBLE, 0);
+    engineViewCreated();
+    // What the user asked this tab to load while there was no engine to ask.
+    if (m_pendingUrl.isValid()) {
+        const QUrl url = m_pendingUrl;
+        m_pendingUrl.clear();
+        m_crashed = false;
+        sendToEngine(LB_EMBED_LOAD, 0, 0, 0, 0, url.toString(QUrl::FullyEncoded).toUtf8());
+    }
     update();
 }
 void EngineView::stop() { sendToEngine(LB_EMBED_STOP); }
@@ -421,6 +443,18 @@ void EngineView::engineMessage(const lb_embed_header& header, const QString& tex
         if (m_pageFullscreen) {
             m_pageFullscreen = false;
             pageFullscreenChanged(false);
+        }
+        // Nor is it loading, or waiting for a keyboard.
+        m_scripts.clear();
+        if (m_pageWantsTextInput) {
+            m_pageWantsTextInput = false;
+            emit pageWantsTextInputChanged();
+        }
+        if (m_loading) {
+            m_loading = false;
+            setLoadProgress(100);
+            EngineViewLoadRequest request(m_url, LoadSucceededStatus);
+            emit loadingChanged(&request);
         }
         emit engineCrashed();
         break;

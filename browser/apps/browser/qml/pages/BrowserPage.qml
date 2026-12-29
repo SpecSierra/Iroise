@@ -110,7 +110,10 @@ Page {
 
         function setAllowed(host, allowed) {
             if (!host) return
-            var list = JSON.parse(value).filter(function (h) { return h !== host })
+            // Removing has to drop parent-domain entries too: they cover this host.
+            var list = JSON.parse(value).filter(function (h) {
+                return h !== host && (allowed || host.slice(-h.length - 1) !== "." + h)
+            })
             if (allowed) list.push(host)
             value = JSON.stringify(list)
         }
@@ -140,7 +143,10 @@ Page {
 
         function setBlocked(host, blocked) {
             if (!host) return
-            var list = JSON.parse(value).filter(function (h) { return h !== host })
+            // Removing has to drop parent-domain entries too: they cover this host.
+            var list = JSON.parse(value).filter(function (h) {
+                return h !== host && (blocked || host.slice(-h.length - 1) !== "." + h)
+            })
             if (blocked) list.push(host)
             value = JSON.stringify(list)
         }
@@ -957,7 +963,6 @@ Page {
     Browser.CrashBanner { webView: webView }
 
     // TLS certificate failure banner — accept-and-retry for self-signed sites.
-    Browser.TlsErrorBanner { webView: webView }
 
     // Permission prompt: geolocation / camera / microphone (allow/deny,
     // remembered per host+type for the session).

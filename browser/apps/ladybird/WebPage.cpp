@@ -14,7 +14,6 @@
 
 #include <QBuffer>
 #include <QClipboard>
-#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QFutureWatcher>
@@ -233,6 +232,7 @@ WebPage::WebPage(QQuickItem *parent)
     connect(this, &EngineView::engineCrashed, this, [this] {
         m_crashed = true;
         emit crashedChanged();
+        clearCrashedPageState();
     });
 
     // A tab's thumbnail is a scaled copy of what is on screen, refreshed while the tab is the one showing.
@@ -243,15 +243,14 @@ WebPage::WebPage(QQuickItem *parent)
     m_saveLoginExpiryTimer.setSingleShot(true);
     m_saveLoginExpiryTimer.setInterval(120000);
     connect(&m_saveLoginExpiryTimer, &QTimer::timeout, this, [this] {
-        m_saveLoginWaitsForVault = false;
-        m_saveLoginPassword.clear();
+        m_acceptedLogin = AcceptedLogin();
     });
     m_offerLoginTimer.setSingleShot(true);
     m_offerLoginTimer.setInterval(4000);
     connect(&m_offerLoginTimer, &QTimer::timeout, this, &WebPage::offerCapturedLogin);
     connect(this, &EngineView::urlChanged, this, &WebPage::offerCapturedLogin);
     connect(CredentialStore::instance(), &CredentialStore::lockedChanged, this, [this] {
-        if (m_saveLoginWaitsForVault && CredentialStore::instance()->isUnlocked())
+        if (!m_acceptedLogin.origin.isEmpty() && CredentialStore::instance()->isUnlocked())
             storePendingLogin();
     });
 
@@ -366,9 +365,7 @@ void WebPage::onLoadingChanged(EngineViewLoadRequest *loadRequest)
     if (finished) {
         // NB: Again, in case the commit's went to the page that was leaving.
         installPageAgent();
-        // NB: A certificate the engine could not verify ends the load on its own error page, which says so.
-        evaluate(QStringLiteral("location.href==='about:error'&&document.body.innerText.indexOf('SSL verification failed')>=0"),
-            [this](const QJsonValue &failed) { confirmTlsError(failed.toBool()); });
+        updateSecurity();
     } else {
         m_pageAgentInstalled = false;
         // A load after a crash (a reload, its banner's included) starts the page afresh.
@@ -376,8 +373,6 @@ void WebPage::onLoadingChanged(EngineViewLoadRequest *loadRequest)
             m_crashed = false;
             emit crashedChanged();
         }
-        setTlsError(false);
-        recheckCertificateException();
         // What the old page had selected, was searching for or was asking is gone with it. A login it sent is
         // offered for saving now that it has gone on.
         offerCapturedLogin();
@@ -898,93 +893,6 @@ void WebPage::fillLoginForFocusedForm()
 
 namespace {
 
-// A certificate the user chose to trust although the engine could not verify it, for this run. The engine takes
-// only that certificate's public key for the host from then on, and private tabs keep theirs apart.
-struct CertificateException {
-    QString host;
-    QByteArray pin;
-    bool fromPrivateTab = false;
-};
-
-// Keyed by certificateExceptionKey().
-QHash<QString, CertificateException> &certificateExceptions()
-{
-    static QHash<QString, CertificateException> exceptions;
-    return exceptions;
-}
-
-QString certificateExceptionKey(const QString &host, bool privateTab)
-{
-    return privateTab ? host + QStringLiteral("\tprivate") : host;
-}
-
-void sendCertificateExceptions()
-{
-    QByteArray lines;
-    for (const CertificateException &exception : certificateExceptions()) {
-        lines += exception.host.toUtf8() + '\t' + exception.pin + '\t' + (exception.fromPrivateTab ? "private" : "") + '\n';
-    }
-    LadybirdEngine::instance()->send(0, LB_EMBED_SET_CERTIFICATE_EXCEPTIONS, 0, 0, 0, 0, 0, lines);
-}
-
-// Reads the DER element at offset: its tag and where its contents start and end, and moves offset past it.
-bool readDerElement(const QByteArray &der, int &offset, quint8 &tag, int &contentStart, int &contentEnd)
-{
-    if (offset < 0 || offset + 2 > der.size())
-        return false;
-    tag = static_cast<quint8>(der.at(offset));
-    int position = offset + 1;
-    quint32 length = static_cast<quint8>(der.at(position++));
-    if (length & 0x80) {
-        const int count = length & 0x7f;
-        if (count == 0 || count > 3 || position + count > der.size())
-            return false;
-        length = 0;
-        for (int i = 0; i < count; ++i)
-            length = (length << 8) | static_cast<quint8>(der.at(position++));
-    }
-    if (length > static_cast<quint32>(der.size() - position))
-        return false;
-    contentStart = position;
-    contentEnd = position + static_cast<int>(length);
-    offset = contentEnd;
-    return true;
-}
-
-// The certificate's public key the way curl pins it: "sha256//" and the base64 of the SHA-256 of the DER
-// SubjectPublicKeyInfo. Empty if the certificate cannot be read.
-QByteArray publicKeyPin(const QSslCertificate &certificate)
-{
-    // Certificate ::= SEQUENCE { tbsCertificate ::= SEQUENCE { [0] version OPTIONAL, serialNumber, signature,
-    //                 issuer, validity, subject, subjectPublicKeyInfo, ... }, ... }
-    const QByteArray der = certificate.toDer();
-    int offset = 0, start = 0, end = 0;
-    quint8 tag = 0;
-    if (!readDerElement(der, offset, tag, start, end) || tag != 0x30)
-        return QByteArray();
-    offset = start;
-    if (!readDerElement(der, offset, tag, start, end) || tag != 0x30)
-        return QByteArray();
-    const int tbsEnd = end;
-    offset = start;
-    int field = 0;
-    while (offset < tbsEnd) {
-        const int elementStart = offset;
-        if (!readDerElement(der, offset, tag, start, end) || offset > tbsEnd)
-            return QByteArray();
-        if (field == 0 && tag == 0xa0)
-            continue;
-        if (field == 5) {
-            if (tag != 0x30)
-                return QByteArray();
-            return QByteArrayLiteral("sha256//")
-                + QCryptographicHash::hash(der.mid(elementStart, offset - elementStart), QCryptographicHash::Sha256).toBase64();
-        }
-        ++field;
-    }
-    return QByteArray();
-}
-
 // What the security panel shows about a host's certificate. The engine does not hand out the certificates it
 // checked, so these come over a connection of our own.
 struct CertificateDetails {
@@ -1000,8 +908,6 @@ QHash<QString, CertificateDetails> &certificateDetails()
 struct CertificateCheck {
     // False only when there was no answer (no connection, no handshake): nothing is known then.
     bool answered = false;
-    bool verified = false;
-    QByteArray pin; // publicKeyPin() of the host's certificate
     CertificateDetails details;
 };
 
@@ -1036,11 +942,9 @@ void checkCertificate(QObject *context, const QString &host, int port, std::func
         const QList<QSslCertificate> chain = socket->peerCertificateChain();
         CertificateCheck check;
         check.answered = true;
-        check.verified = socket->property("errors").toString().isEmpty();
         CertificateDetails &details = check.details;
         if (!chain.isEmpty()) {
             const QSslCertificate &leaf = chain.first();
-            check.pin = publicKeyPin(leaf);
             details.subject = leaf.subjectInfo(QSslCertificate::CommonName).value(0, host);
             details.subjectOrganization = leaf.subjectInfo(QSslCertificate::Organization).value(0);
             details.issuerCommonName = leaf.issuerInfo(QSslCertificate::CommonName).value(0);
@@ -1059,119 +963,10 @@ void checkCertificate(QObject *context, const QString &host, int port, std::func
 
 }
 
-// NB: The page says whether it is the engine's certificate error page, and a page can say anything (it can replace
-//     JSON.stringify, which carries the answer). So the error stands only if our own look at the host's certificate
-//     finds it does not verify, or finds nothing at all.
-void WebPage::confirmTlsError(bool claimed)
-{
-    if (!claimed || url().scheme() != QLatin1String("https")) {
-        setTlsError(false);
-        updateSecurity();
-        return;
-    }
-    const QUrl pageUrl = url();
-    checkCertificate(this, pageUrl.host(), pageUrl.port(443), [this, pageUrl](const CertificateCheck &check) {
-        if (url() != pageUrl)
-            return;
-        if (check.answered && check.verified) {
-            qWarning("WebPage: the page claims a certificate error that %s does not show; ignored", qPrintable(pageUrl.host()));
-            updateSecurity();
-            return;
-        }
-        m_tlsErrorPin = check.pin;
-        setTlsError(true);
-        updateSecurity();
-    });
-}
-
-void WebPage::setTlsError(bool failed)
-{
-    if (failed == m_tlsErrorPending)
-        return;
-    m_tlsErrorPending = failed;
-    m_tlsErrorFailingUri = failed ? url().toString() : QString();
-    m_tlsErrorHost = failed ? url().host() : QString();
-    if (!failed)
-        m_tlsErrorPin.clear();
-    m_tlsErrorMessage.clear();
-    emit tlsErrorChanged();
-}
-
-void WebPage::acceptTlsCertificate()
-{
-    if (!m_tlsErrorPending)
-        return;
-    // NB: The engine trusts only the key it is given: without one there is nothing it could safely trust.
-    if (m_tlsErrorPin.isEmpty()) {
-        qWarning("WebPage: no certificate of %s to trust", qPrintable(m_tlsErrorHost));
-        return;
-    }
-    CertificateException exception;
-    exception.host = m_tlsErrorHost;
-    exception.pin = m_tlsErrorPin;
-    exception.fromPrivateTab = privateBrowsing();
-    certificateExceptions().insert(certificateExceptionKey(m_tlsErrorHost, exception.fromPrivateTab), exception);
-    certificateDetails().remove(m_tlsErrorHost);
-    sendCertificateExceptions();
-    const QByteArray failing = m_tlsErrorFailingUri.toUtf8();
-    setTlsError(false);
-    sendToEngine(LB_EMBED_LOAD, 0, 0, 0, 0, failing);
-}
-
-// A host the user trusted shows a certificate with another key than the one trusted. The engine refuses it by
-// itself; this withdraws the trust and asks the user again, about the new certificate.
-void WebPage::recheckCertificateException()
-{
-    const QUrl pageUrl = url();
-    const QString host = pageUrl.host();
-    const QString key = certificateExceptionKey(host, privateBrowsing());
-    if (pageUrl.scheme() != QLatin1String("https") || !certificateExceptions().contains(key))
-        return;
-    checkCertificate(this, host, pageUrl.port(443), [this, host, key, pageUrl](const CertificateCheck &check) {
-        auto exception = certificateExceptions().constFind(key);
-        if (!check.answered || exception == certificateExceptions().constEnd() || check.pin == exception->pin)
-            return;
-        qWarning("WebPage: %s shows another certificate than the one trusted; trust withdrawn", qPrintable(host));
-        certificateExceptions().remove(key);
-        certificateDetails().remove(host);
-        sendCertificateExceptions();
-        if (url().host() != host)
-            return;
-        sendToEngine(LB_EMBED_STOP);
-        m_tlsErrorPin = check.pin;
-        m_tlsErrorPending = false;
-        setTlsError(true);
-        m_tlsErrorFailingUri = pageUrl.toString();
-        updateSecurity();
-    });
-}
-
-void WebPage::clearPrivateBrowsingData()
-{
-    forgetCertificateExceptions(true);
-    EngineView::clearPrivateBrowsingData();
-}
-
-void WebPage::forgetCertificateExceptions(bool privateOnly)
-{
-    bool changed = false;
-    for (auto it = certificateExceptions().begin(); it != certificateExceptions().end();) {
-        if (!privateOnly || it->fromPrivateTab) {
-            certificateDetails().remove(it->host);
-            it = certificateExceptions().erase(it);
-            changed = true;
-        } else {
-            ++it;
-        }
-    }
-    if (changed)
-        sendCertificateExceptions();
-}
-
 void WebPage::updateSecurity()
 {
     const QUrl pageUrl = url();
-    if (pageUrl.scheme() != QLatin1String("https") || m_tlsErrorPending) {
+    if (pageUrl.scheme() != QLatin1String("https")) {
         m_security->reset();
         return;
     }
@@ -1179,8 +974,8 @@ void WebPage::updateSecurity()
     auto show = [this, host](const CertificateDetails &details) {
         if (url().host() != host)
             return;
-        const bool accepted = certificateExceptions().contains(certificateExceptionKey(host, privateBrowsing()));
-        m_security->update(true, accepted, details.subject, details.issuer, details.cipher, details.notBefore, details.notAfter,
+        // NB: The engine loads a certificate that fails only once the user has trusted it (about:certificate).
+        m_security->update(true, !details.errors.isEmpty(), details.subject, details.issuer, details.cipher, details.notBefore, details.notAfter,
             details.pem, details.issuerOrganization, details.issuerCommonName, details.subjectOrganization, details.errors);
     };
     auto known = certificateDetails().constFind(host);
@@ -1292,17 +1087,22 @@ void WebPage::resolveSaveLogin(bool save)
         return;
     m_saveLoginPending = false;
     emit saveLoginChanged();
-    if (!save) {
-        m_saveLoginPassword.clear();
+    const QString password = m_saveLoginPassword;
+    m_saveLoginPassword.clear();
+    // NB: A "no" leaves alone what was accepted earlier and still waits for the vault.
+    if (!save)
         return;
-    }
+    // Its own copy: the next login the page sends is offered while this one may still wait.
+    m_acceptedLogin.origin = m_saveLoginOrigin;
+    m_acceptedLogin.username = m_saveLoginUsername;
+    m_acceptedLogin.password = password;
+    m_acceptedLogin.fields = m_saveLoginFields;
     if (CredentialStore::instance()->isUnlocked()) {
         storePendingLogin();
         return;
     }
     // The login is stored as soon as the vault is opened (or created) on the page this asks for, if that is soon:
     // the password is not kept in memory for good.
-    m_saveLoginWaitsForVault = true;
     m_saveLoginExpiryTimer.start();
     emit saveLoginNeedsUnlock();
 }
@@ -1323,28 +1123,53 @@ int WebPage::savedLoginId(const QString &site, const QString &username, const QS
 
 void WebPage::storePendingLogin()
 {
-    m_saveLoginWaitsForVault = false;
+    const AcceptedLogin login = m_acceptedLogin;
+    m_acceptedLogin = AcceptedLogin();
     m_saveLoginExpiryTimer.stop();
     // NB: Looked up now: the vault may have been locked when the user said yes.
-    const int existing = savedLoginId(m_saveLoginOrigin, m_saveLoginUsername, m_saveLoginPassword);
-    if (existing == kSameLoginSaved) {
-        m_saveLoginPassword.clear();
+    const int existing = savedLoginId(login.origin, login.username, login.password);
+    if (existing == kSameLoginSaved)
         return;
-    }
     QVariantMap fields;
-    fields.insert(QStringLiteral("hostname"), m_saveLoginOrigin);
-    fields.insert(QStringLiteral("formSubmitURL"), m_saveLoginOrigin);
+    fields.insert(QStringLiteral("hostname"), login.origin);
+    fields.insert(QStringLiteral("formSubmitURL"), login.origin);
     fields.insert(QStringLiteral("httpRealm"), QString());
-    fields.insert(QStringLiteral("username"), m_saveLoginUsername);
-    fields.insert(QStringLiteral("password"), m_saveLoginPassword);
-    fields.insert(QStringLiteral("usernameField"), m_saveLoginFields.value(QStringLiteral("uf")));
-    fields.insert(QStringLiteral("passwordField"), m_saveLoginFields.value(QStringLiteral("pf")));
+    fields.insert(QStringLiteral("username"), login.username);
+    fields.insert(QStringLiteral("password"), login.password);
+    fields.insert(QStringLiteral("usernameField"), login.fields.value(QStringLiteral("uf")));
+    fields.insert(QStringLiteral("passwordField"), login.fields.value(QStringLiteral("pf")));
     CredentialStore *store = CredentialStore::instance();
     if (existing >= 0)
         store->update(existing, fields);
     else
         store->insert(fields);
-    m_saveLoginPassword.clear();
+}
+
+// The engine sends this again for every view it makes; a new one starts as a phone's.
+void WebPage::engineViewCreated()
+{
+    if (m_desktopMode)
+        sendToEngine(LB_EMBED_SET_DESKTOP_MODE, 1);
+}
+
+// A page that crashed, or went with the engine, asks nothing and plays nothing any more.
+void WebPage::clearCrashedPageState()
+{
+    m_playsAudio = false;
+    m_keepsScreenOn = false;
+    m_videoState = 0;
+    updateMediaState();
+    if (m_jsDialogKind >= 0) {
+        m_jsDialogKind = -1;
+        emit jsDialogChanged();
+    }
+    if (m_selectMenuActive) {
+        m_selectMenuActive = false;
+        emit selectMenuActiveChanged();
+    }
+    // Nobody waits for these answers.
+    m_permissionQuestions.clear();
+    showNextPermissionQuestion();
 }
 
 void WebPage::selectMenuOption(int index)
@@ -1678,9 +1503,6 @@ void WebPage::filePickerRequested(bool multiple)
 
 void WebPage::clearEngineDataGlobally(bool cache, bool siteData)
 {
-    // What the user trusted goes with the rest of what is known of sites.
-    if (siteData)
-        forgetCertificateExceptions(false);
     LadybirdEngine::instance()->send(0, LB_EMBED_CLEAR_DATA, (cache ? LB_EMBED_CLEAR_CACHE : 0) | (siteData ? LB_EMBED_CLEAR_SITE_DATA : 0));
 }
 

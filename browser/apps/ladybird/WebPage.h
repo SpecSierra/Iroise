@@ -116,11 +116,6 @@ class WebPage : public EngineView
     // Security / TLS certificate info
     Q_PROPERTY(QObject* security READ security CONSTANT FINAL)
 
-    // TLS certificate failure (self-signed, expired, ...) — the load is blocked;
-    // QML shows a banner and may call acceptTlsCertificate() to proceed.
-    Q_PROPERTY(bool tlsErrorPending READ tlsErrorPending NOTIFY tlsErrorChanged FINAL)
-    Q_PROPERTY(QString tlsErrorHost READ tlsErrorHost NOTIFY tlsErrorChanged FINAL)
-    Q_PROPERTY(QString tlsErrorMessage READ tlsErrorMessage NOTIFY tlsErrorChanged FINAL)
 
     // A page asks for the location or the microphone: QML shows a banner and answers with resolvePermission().
     // The answer holds for that site and kind until the browser closes (until the tab closes, in private mode).
@@ -269,14 +264,8 @@ public:
     // Security
     QObject* security() const { return m_security; }
 
-    // TLS certificate failure
-    bool tlsErrorPending() const { return m_tlsErrorPending; }
-    QString tlsErrorHost() const { return m_tlsErrorHost; }
-    QString tlsErrorMessage() const { return m_tlsErrorMessage; }
-    Q_INVOKABLE void acceptTlsCertificate();
     // The last private tab has closed: what was trusted from private tabs is forgotten, and the engine's private
     // session let go of.
-    static void clearPrivateBrowsingData();
 
     // Permission prompt (geolocation / camera / microphone)
     bool permissionPending() const { return m_permissionPending; }
@@ -375,7 +364,6 @@ signals:
     void selectionTextChanged();
     void selectionHandlesUpdated();
 
-    void tlsErrorChanged();
     void permissionChanged();
     void jsDialogChanged();
     void surroundColorChanged();
@@ -421,9 +409,6 @@ private slots:
     void onFrameArrived();
     void onPageWantsTextInputChanged();
     void installPageAgent();
-    void confirmTlsError(bool claimed);
-    void recheckCertificateException();
-    static void forgetCertificateExceptions(bool privateOnly);
     void noteUserInput();
     static int savedLoginId(const QString &site, const QString &username, const QString &password);
     bool userActedRecently() const;
@@ -504,12 +489,6 @@ private:
     QString m_inputPickerType;
     QString m_inputPickerValue;
     bool m_crashed = false;
-    bool m_tlsErrorPending = false;
-    QString m_tlsErrorFailingUri;
-    QString m_tlsErrorHost;
-    QString m_tlsErrorMessage;
-    QByteArray m_tlsErrorPin; // the certificate's key, for the engine to trust if the user accepts
-    void setTlsError(bool failed);
     void updateSecurity();
     QString m_permissionHost;
     QString m_permissionType;
@@ -526,7 +505,16 @@ private:
     int m_saveLoginExistingUid = -1;
     QString m_saveLoginOrigin;
     QVariantMap m_saveLoginFields;
-    bool m_saveLoginWaitsForVault = false;
+    // The one the user said to save, until the vault has it. Its origin is empty when there is none.
+    struct AcceptedLogin {
+        QString origin;
+        QString username;
+        QString password;
+        QVariantMap fields;
+    };
+    AcceptedLogin m_acceptedLogin;
+    void engineViewCreated() override;
+    void clearCrashedPageState();
     // A login the page sent, waiting to be offered (when the page goes on, or after m_offerLoginTimer).
     QVariantMap m_capturedLogin;
     QString m_capturedLoginOrigin;

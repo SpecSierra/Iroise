@@ -10,6 +10,7 @@
 
 #include <QDebug>
 #include <QPair>
+#include <QUrl>
 
 #include "faviconmanager.h"
 
@@ -109,6 +110,25 @@ int DeclarativeLoginModel::indexFromUid(int uid) const
     return ((index >= 0) && (index < m_logins.count())) ? index : -1;
 }
 
+// Autofill looks a login up by the page's origin, so "example.com" as typed has to be stored as
+// "https://example.com".
+static QString loginOrigin(const QString &hostname)
+{
+    QString text = hostname.trimmed();
+    if (!text.contains(QLatin1String("://")))
+        text.prepend(QLatin1String("https://"));
+    const QUrl url(text);
+    if (!url.isValid() || url.host().isEmpty())
+        return hostname;
+
+    QUrl origin;
+    origin.setScheme(url.scheme());
+    origin.setHost(url.host());
+    if (url.port() != (url.scheme() == QLatin1String("https") ? 443 : 80))
+        origin.setPort(url.port());
+    return origin.toString();
+}
+
 int DeclarativeLoginModel::add(const QString &hostname, const QString &username, const QString &password)
 {
     if (hostname.isEmpty()) {
@@ -120,11 +140,12 @@ int DeclarativeLoginModel::add(const QString &hostname, const QString &username,
         return -1;
     }
 
+    const QString origin = loginOrigin(hostname);
     QVariantMap fields;
-    fields.insert(QStringLiteral("hostname"), hostname);
+    fields.insert(QStringLiteral("hostname"), origin);
     // Manually-added logins fill on the same origin: mirror hostname into
     // formSubmitURL so the Phase 2 autofill match key is already populated.
-    fields.insert(QStringLiteral("formSubmitURL"), hostname);
+    fields.insert(QStringLiteral("formSubmitURL"), origin);
     fields.insert(QStringLiteral("username"), username);
     fields.insert(QStringLiteral("password"), password);
 
@@ -329,9 +350,10 @@ bool DeclarativeLoginModel::canAdd(const QString &hostname, const QString &usern
 {
     // A new login collides if the same host already stores the same username
     // (ignoring password), matching canModify()'s duplicate rule.
+    const QString origin = loginOrigin(hostname);
     QVariantMap fields;
-    fields.insert(QStringLiteral("hostname"), hostname);
-    fields.insert(QStringLiteral("formSubmitURL"), hostname);
+    fields.insert(QStringLiteral("hostname"), origin);
+    fields.insert(QStringLiteral("formSubmitURL"), origin);
     fields.insert(QStringLiteral("username"), username);
     LoginInfo candidate(fields);
 

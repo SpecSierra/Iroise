@@ -19,7 +19,7 @@ Component {
         property Item delegate
         property string title
         property string url
-        property int index
+        property string bookmarkId
 
         // FavoriteGrid doesn't fill the entire page thus set width to FavoriteGrid's parent
         width: _flickable !== null ? _flickable.parent.width : (parent ? parent.width : 0)
@@ -56,10 +56,10 @@ Component {
             text: qsTrId("sailfish_browser-me-remove")
             onClicked: {
                 var d = delegate
-                var i = index
+                var id = bookmarkId
                 var model = bookmarkModel
                 d.remorseDelete(function() {
-                    model.remove(i)
+                    model.removeById(id)
                 })
             }
         }

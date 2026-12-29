@@ -67,7 +67,7 @@ signals:
 private:
     int addToTabHistory(int tabId, int linkId);
     Link getCurrentLink(int tabId);
-    void clearDeprecatedTabHistory(int tabId, int currentLinkId);
+    void pruneTabHistory(int tabId, int keepHistoryId);
     QList<Link> getHistoryQList();
     int createLink(const QString &url, const QString &title = QString(), const QString &thumbPath = QString());
     void updateTab(int tabId, int tabHistoryId);

@@ -59,9 +59,11 @@ WebContainer::WebContainer(QQuickItem *parent)
     // The tab overview finishes a "close all tabs" still counting down.
     connect(qApp, &QCoreApplication::aboutToQuit, this, &WebContainer::applicationClosing);
     // A page that opens a window (a link with a target, window.open) gets a new tab, showing the engine's view.
-    connect(LadybirdEngine::instance(), &LadybirdEngine::viewOffered, this, [this](quint32 view) {
+    connect(LadybirdEngine::instance(), &LadybirdEngine::viewOffered, this, [this](quint32 view, bool isPrivate) {
         m_viewForNextPage = view;
-        if (!m_tabModel || !m_tabModel->newTab(QString(), tabId(), false, false))
+        // NB: A window opened by a page of the other mode (one that went to the background when the user switched)
+        //     is refused: its view is of that mode's session, and this mode's tabs would record it as their own.
+        if (!m_tabModel || isPrivate != m_privateMode || !m_tabModel->newTab(QString(), tabId(), false, false))
             LadybirdEngine::instance()->removeView(view);
         m_viewForNextPage = 0;
     });
@@ -259,7 +261,9 @@ void WebContainer::initializeTabModels(int nextTabId)
     m_tabModel = m_persistentTabModel;
     connect(m_tabModel, SIGNAL(activeTabChanged(int)), this, SLOT(onActiveTabChanged(int)));
     connect(m_tabModel, SIGNAL(tabAdded(int)), this, SLOT(onTabAdded(int)));
-    connect(m_tabModel, SIGNAL(tabClosed(int)), this, SLOT(onTabClosed(int)));
+    // NB: A closed tab's page goes whichever mode is showing (clearing history in private mode closes normal tabs).
+    connect(m_persistentTabModel, SIGNAL(tabClosed(int)), this, SLOT(onTabClosed(int)));
+    connect(m_privateTabModel, SIGNAL(tabClosed(int)), this, SLOT(onTabClosed(int)));
     emit tabModelChanged();
 }
 
@@ -388,14 +392,14 @@ void WebContainer::setPrivateMode(bool p)
         m_privateMode = p;
         // Disconnect old model
         if (m_tabModel) {
-            disconnect(m_tabModel, nullptr, this, nullptr);
+            disconnect(m_tabModel, SIGNAL(activeTabChanged(int)), this, SLOT(onActiveTabChanged(int)));
+            disconnect(m_tabModel, SIGNAL(tabAdded(int)), this, SLOT(onTabAdded(int)));
         }
         m_tabModel = p ? static_cast<DeclarativeTabModel *>(m_privateTabModel)
                        : static_cast<DeclarativeTabModel *>(m_persistentTabModel);
         if (m_tabModel) {
             connect(m_tabModel, SIGNAL(activeTabChanged(int)), this, SLOT(onActiveTabChanged(int)));
             connect(m_tabModel, SIGNAL(tabAdded(int)), this, SLOT(onTabAdded(int)));
-            connect(m_tabModel, SIGNAL(tabClosed(int)), this, SLOT(onTabClosed(int)));
         }
         emit tabModelChanged();
 
@@ -603,7 +607,8 @@ void WebContainer::onTabClosed(int tabId)
 {
     m_mruTabs.removeAll(tabId);
     WebPage *page = m_pages.take(tabId);
-    const bool wasPrivate = page && page->privateBrowsing();
+    // NB: By the model, not the page: the last tab closed may be one whose page was discarded.
+    const bool wasPrivate = sender() == m_privateTabModel || (page && page->privateBrowsing());
     if (page) {
         page->setVisible(false);
         page->deleteLater();

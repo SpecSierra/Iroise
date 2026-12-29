@@ -60,6 +60,16 @@
 
 namespace Ladybird {
 
+// The text's first bytes, at most that many of them, without half a character.
+static StringView truncate_utf8(StringView text, size_t length)
+{
+    if (text.length() <= length)
+        return text;
+    while (length > 0 && (static_cast<u8>(text[length]) & 0xc0) == 0x80)
+        --length;
+    return text.substring_view(0, length);
+}
+
 // The phone's language as pages want it: LANG=fr_FR.utf8 gives fr-FR, then fr. Empty for C/POSIX or a language the
 // engine has no data for, which leaves the engine's own default (en-US, en).
 static Vector<String> phone_languages()
@@ -278,7 +288,7 @@ public:
             send_touch_pointer_event(cancel ? Web::MouseEvent::Type::MouseCancel : Web::MouseEvent::Type::MouseUp, position);
         }
         bool was_tap = !m_is_scrolling;
-        end_scroll(position);
+        end_scroll(position, phase != Cancel);
         if (!s_touch_events && phase == Up && was_tap)
             send_tap(position);
     }
@@ -286,9 +296,9 @@ public:
     // NB: The compositor flings a gesture by the speed of its steps when it ends, whether or not they scrolled. A
     //     finger the page kept (it cancelled a touchstart or a touchmove, or touch-action keeps it) scrolled nothing,
     //     and its gesture ends without the step that would fling it.
-    void end_scroll(Gfx::IntPoint position)
+    void end_scroll(Gfx::IntPoint position, bool may_fling = true)
     {
-        if (m_is_scrolling && m_touch_may_scroll)
+        if (may_fling && m_is_scrolling && m_touch_may_scroll)
             send_scroll_step(position, {}, Web::ScrollGesturePhase::Ended);
         m_is_scrolling = false;
     }
@@ -296,10 +306,11 @@ public:
     // The page has handled an input event. The first scroll step of a finger tells whether the finger scrolls.
     void touch_event_finished(Web::MouseEvent const& event, Web::EventResult result)
     {
-        if (event.type != Web::MouseEvent::Type::MouseWheel || !event.is_touch_scroll || m_touch_scroll_steps_awaiting_page.is_empty())
+        if (event.type != Web::MouseEvent::Type::MouseWheel || !event.is_touch_scroll
+            || event.scroll_gesture_phase == Web::ScrollGesturePhase::Ended || m_touch_scroll_steps_awaiting_page.is_empty())
             return;
         auto serial = m_touch_scroll_steps_awaiting_page.take_first();
-        if (serial != m_touch_serial || event.scroll_gesture_phase == Web::ScrollGesturePhase::Ended)
+        if (serial != m_touch_serial)
             return;
         // A cancelled touchstart or touchmove, or a touch-action that allows no panning this way (a map's), keeps the
         // finger from scrolling from then on.
@@ -318,12 +329,16 @@ public:
         }
     }
 
+    // A page that went away (a crash, another document) answers none of the steps it was sent.
+    void forget_scroll_steps() { m_touch_scroll_steps_awaiting_page.clear(); }
+
     // Every page that comes to host the tab, also after a cross-site navigation moved it to another process.
     Function<void(WebView::WebContentPage&)> on_prepare_page;
     // Whether the tab can go back or forward has changed.
     Function<void(bool can_go_back, bool can_go_forward)> on_history_change;
     Gfx::IntSize size() const { return viewport_size().to_type<int>(); }
     bool desktop_mode { false };
+    bool is_shown { true };
     bool plays_audio { false };
     bool holds_wake_lock { false };
     bool is_page_fullscreen { false };
@@ -472,7 +487,10 @@ private:
         event.wheel_delta_precision = Web::WheelDeltaPrecision::Precise;
         event.scroll_gesture_phase = phase;
         event.is_touch_scroll = true;
-        m_touch_scroll_steps_awaiting_page.append(m_touch_serial);
+        // NB: The step that ends a gesture may go to a fling in the Compositor, which answers nothing: it is not
+        //     waited for, or every answer after it would be taken for an older touch's.
+        if (phase != Web::ScrollGesturePhase::Ended)
+            m_touch_scroll_steps_awaiting_page.append(m_touch_serial);
         enqueue_input_event(move(event));
     }
 
@@ -697,6 +715,16 @@ public:
         connect_extensions();
     }
 
+    // Whether any page is on screen.
+    bool any_shown() const
+    {
+        for (auto const& it : m_views) {
+            if (it.value->is_shown)
+                return true;
+        }
+        return false;
+    }
+
     ~EmbeddedViews()
     {
         // NB: The application outlives us; nothing of its may call back into what is going away.
@@ -753,7 +781,9 @@ private:
             status = LB_EMBED_DOWNLOAD_FAILED;
 
         JsonObject state;
-        state.set("url"sv, download.url.serialize());
+        // NB: A data: link's address is the file itself; the whole of it would not fit in the report.
+        auto url = download.url.serialize();
+        state.set("url"sv, MUST(String::from_utf8(truncate_utf8(url.bytes_as_string_view(), 64 * KiB))));
         state.set("path"sv, String::from_utf8_with_replacement_character(download.destination.string()));
         state.set("received"sv, download.downloaded_size);
         state.set("total"sv, download.total_size.has_value() ? static_cast<i64>(*download.total_size) : -1);
@@ -796,7 +826,7 @@ private:
             }
             auto id = m_next_engine_view++;
             auto& view = add_view(id, PresentedWebView::create(m_theme, size, device_pixel_ratio, is_private));
-            m_host.send_numbers(id, LB_EMBED_NEW_VIEW, activate == Web::HTML::ActivateTab::Yes);
+            m_host.send_numbers(id, LB_EMBED_NEW_VIEW, activate == Web::HTML::ActivateTab::Yes, is_private == WebView::IsPrivate::Yes);
             return view;
         };
         // What extensions ask of the tabs. The app has one window, so little of it can be done.
@@ -1034,7 +1064,7 @@ private:
         view->on_new_web_view = [this, raw_view](Web::HTML::ActivateTab activate, Web::HTML::WebViewHints, WebView::CanonicalTraversable& traversable) -> String {
             auto child_id = m_next_engine_view++;
             auto& child = add_view(child_id, PresentedWebView::create(m_theme, raw_view->size(), raw_view->device_pixel_ratio(), raw_view->is_private(), traversable));
-            m_host.send_numbers(child_id, LB_EMBED_NEW_VIEW, activate == Web::HTML::ActivateTab::Yes);
+            m_host.send_numbers(child_id, LB_EMBED_NEW_VIEW, activate == Web::HTML::ActivateTab::Yes, raw_view->is_private() == WebView::IsPrivate::Yes);
             return child.handle();
         };
         view->on_close = [this, id] { m_host.send_numbers(id, LB_EMBED_CLOSE_VIEW, 0); };
@@ -1044,14 +1074,26 @@ private:
             m_host.send_frame(id, dmabuf, painted_size);
         };
         view->on_url_change = [this, id](URL::URL const& url) {
+            // NB: An address too long for one message must still replace the one shown, or the page would be read
+            //     under the address of the site before it. It is cut short where its origin stays whole, and is the
+            //     origin alone otherwise (a user name long enough to push the host off).
             auto text = url.serialize();
-            m_host.send_text(id, LB_EMBED_URL, text.bytes_as_string_view());
+            auto shown = text.bytes_as_string_view();
+            auto origin = url.origin().serialize();
+            if (shown.length() > LB_EMBED_TEXT_MAX) {
+                if (url.origin().is_opaque() || shown.starts_with(origin.bytes_as_string_view()))
+                    shown = truncate_utf8(shown, LB_EMBED_TEXT_MAX);
+                else
+                    shown = origin.bytes_as_string_view();
+            }
+            m_host.send_text(id, LB_EMBED_URL, shown);
         };
         view->on_title_change = [this, id](Utf16String const& title) {
             auto text = title.to_utf8();
-            m_host.send_text(id, LB_EMBED_TITLE, text.bytes_as_string_view());
+            m_host.send_text(id, LB_EMBED_TITLE, truncate_utf8(text.bytes_as_string_view(), 4096));
         };
         view->on_load_start = [this, id, raw_view] {
+            raw_view->forget_scroll_steps();
             raw_view->keep_full_frame_rate();
             m_host.send_flags(id, LB_EMBED_LOADING, true);
         };
@@ -1060,7 +1102,10 @@ private:
         view->on_input_method_state_change = [this, id, raw_view] {
             m_host.send_flags(id, LB_EMBED_TEXT_INPUT, raw_view->input_method_state().is_enabled);
         };
-        view->on_web_content_crashed = [this, id](auto) { m_host.send_flags(id, LB_EMBED_CRASHED, true); };
+        view->on_web_content_crashed = [this, id, raw_view](auto) {
+            raw_view->forget_scroll_steps();
+            m_host.send_flags(id, LB_EMBED_CRASHED, true);
+        };
 
         // The app's scripts in the page talk back through the console, the one way a page reaches us unasked.
         // NB: The engine sends a page's console messages only to a view that takes them, as DevTools does; the view
@@ -1072,7 +1117,11 @@ private:
                 return;
             if (log->arguments[0].as_string() != LB_EMBED_PAGE_MESSAGE_MARKER ""sv)
                 return;
-            m_host.send_text(id, LB_EMBED_PAGE_MESSAGE, log->arguments[1].as_string().bytes_as_string_view());
+            // NB: Any script of the page can send these: far more than our own script ever does is left out.
+            auto message = log->arguments[1].as_string().bytes_as_string_view();
+            if (message.length() > 64 * KiB)
+                return;
+            m_host.send_text(id, LB_EMBED_PAGE_MESSAGE, message);
         };
         view->on_finish_handling_mouse_event = [raw_view](Web::MouseEvent const& event, Web::EventResult result) {
             raw_view->touch_event_finished(event, result);
@@ -1113,6 +1162,14 @@ private:
                     [](Web::HTML::DataListSuggestion const&) {});
             }
             auto text = options.serialized();
+            // NB: A list the app cannot be sent is closed, unanswered menus would keep the page from opening another.
+            if (text.bytes_as_string_view().length() > LB_EMBED_TEXT_MAX) {
+                Core::deferred_invoke([this, id, request_id] {
+                    if (auto view = m_views.get(id); view.has_value())
+                        (*view)->select_dropdown_closed(request_id, {});
+                });
+                return;
+            }
             m_host.send_text(id, LB_EMBED_SELECT_MENU, text.bytes_as_string_view());
         };
 
@@ -1120,8 +1177,13 @@ private:
         //     derive from only notes that a dialog is open, for WebDriver to answer.
         auto send_dialog = [this, id](lb_embed_dialog kind, Utf16String const& message, Utf16String const& default_text) {
             JsonObject dialog;
-            dialog.set("message"sv, message.to_utf8());
-            dialog.set("default"sv, default_text.to_utf8());
+            // NB: Cut to what one message holds once escaped: the page waits until the dialog is answered.
+            auto cut = [](Utf16String const& text, size_t length) {
+                auto utf8 = text.to_utf8();
+                return MUST(String::from_utf8(truncate_utf8(utf8.bytes_as_string_view(), length)));
+            };
+            dialog.set("message"sv, cut(message, 16 * KiB));
+            dialog.set("default"sv, cut(default_text, 4 * KiB));
             auto text = dialog.serialized();
             m_host.send_text(id, LB_EMBED_DIALOG, text.bytes_as_string_view(), kind);
         };
@@ -1714,11 +1776,6 @@ private:
             (void)WebView::Application::the().clear_browsing_data(options);
             return;
         }
-        if (header.type == LB_EMBED_SET_CERTIFICATE_EXCEPTIONS) {
-            // NB: Upstream keeps the certificates the user trusts itself now (about:certificate, and RequestServerManager
-            //     hands them to every RequestServer of the session), so the front end's list is no longer needed.
-            return;
-        }
         if (header.type == LB_EMBED_SET_SITE_OPTIONS) {
             set_site_options(text);
             return;
@@ -1807,6 +1864,7 @@ private:
             view.debug_request("collect-garbage"sv);
             break;
         case LB_EMBED_SET_VISIBLE:
+            view.is_shown = header.a != 0;
             view.set_system_visibility_state(header.a ? Web::HTML::VisibilityState::Visible : Web::HTML::VisibilityState::Hidden);
             view.set_has_system_focus(header.a != 0);
             if (header.a && m_views.contains(header.view) && header.view != m_current_view) {
@@ -1987,7 +2045,11 @@ ErrorOr<int> ladybird_main(Main::Arguments arguments)
     // NB: The engine fetches a large download over several connections at once, in byte ranges. On a phone that
     //     gains little, and the last range sometimes never completes, which leaves the file unfinished for good.
     WebView::Application::settings().set_config_variable(WebView::ConfigVariableID::MaximumConnectionsPerDownload, 1);
+    // NB: A site whose certificate fails gets the engine's warning page (about:certificate), where the user may trust
+    //     it until the browser closes. Upstream offers neither unless told to.
+    WebView::Application::settings().set_config_variable(WebView::ConfigVariableID::OfferToTrustSelfSignedCertificates, true);
+    WebView::Application::settings().set_config_variable(WebView::ConfigVariableID::OfferToTrustInvalidCertificates, true);
     Ladybird::EmbeddedViews views { *host, TRY(Ladybird::load_theme()) };
-    auto memory_guard = Ladybird::start_memory_guard();
+    auto memory_guard = Ladybird::start_memory_guard([&views] { return views.any_shown(); });
     return app->execute();
 }
