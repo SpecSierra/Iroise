@@ -8,10 +8,18 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION=4.6.1
 SRC="$ROOT/build/sqlcipher-$VERSION"
 OUT="$ROOT/build/sqlcipher"
+SHA256=d8f9afcbc2f4b55e316ca4ada4425daf3d0b4aab25f45e11a802ae422b9f53a3
+TARBALL="$ROOT/build/sqlcipher-$VERSION.tar.gz"
 
-if [ ! -d "$SRC" ]; then
-    curl -fsSL "https://github.com/sqlcipher/sqlcipher/archive/refs/tags/v$VERSION.tar.gz" | tar -C "$ROOT/build" -xz
+# The source is pinned by its SHA-256, and unpacked afresh from the checked tarball: it guards the password vault.
+mkdir -p "$ROOT/build"
+if [ ! -s "$TARBALL" ]; then
+    curl -fsSL "https://github.com/sqlcipher/sqlcipher/archive/refs/tags/v$VERSION.tar.gz" -o "$TARBALL.part"
+    mv "$TARBALL.part" "$TARBALL"
 fi
+echo "$SHA256  $TARBALL" | sha256sum -c --quiet
+rm -rf "$SRC"
+tar -C "$ROOT/build" -xzf "$TARBALL"
 cd "$SRC"
 [ -f Makefile ] || ./configure --enable-tempstore=yes --disable-tcl --disable-static --disable-static-shell \
     CFLAGS="-O2 -fPIC -DSQLITE_HAS_CODEC -DSQLITE_TEMP_STORE=2 -DSQLCIPHER_CRYPTO_OPENSSL" LDFLAGS="-lcrypto"
